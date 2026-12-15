@@ -12,6 +12,7 @@ import {
 } from "./Icons";
 
 interface SidebarProps {
+  onAssistant?: () => void;
   view: NavView;
   facets: Facets | undefined;
   libraryPath: string | null;
@@ -47,6 +48,7 @@ function NavRow({
 }
 
 export function Sidebar({
+  onAssistant,
   view,
   facets,
   libraryPath,
@@ -77,6 +79,7 @@ export function Sidebar({
       </div>
 
       <nav className="nav-scroll">
+        {onAssistant && <NavRow active={false} icon={<span>✦</span>} label="FAE 助手" onClick={onAssistant} />}
         <div className="nav-group">
           <p className="nav-group-title">资料库</p>
           <NavRow

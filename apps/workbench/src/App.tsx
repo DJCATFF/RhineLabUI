@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "./components/Sidebar";
+import { Assistant } from "./components/Assistant";
 import { Toolbar } from "./components/Toolbar";
 import { ResourceView } from "./components/ResourceView";
 import type { BatchAction } from "./components/ResourceView";
@@ -34,6 +35,7 @@ const PHASE_LABEL: Record<string, string> = {
 };
 
 export function App() {
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const queryClient = useQueryClient();
   const hasLibrary = Boolean(window.desk?.library);
 
@@ -481,6 +483,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector("dialog.fae[open]")) return;
       const target = event.target as HTMLElement | null;
       const typing = Boolean(
         target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable),
@@ -535,7 +538,9 @@ export function App() {
 
   return (
     <div className={`app${workspace.detailOpen ? " with-detail" : ""}`}>
+      {window.desk?.assistant && <Assistant open={assistantOpen} close={() => setAssistantOpen(false)} resource={detailQuery.data} />}
       <Sidebar
+        onAssistant={window.desk?.assistant ? () => setAssistantOpen(true) : undefined}
         view={workspace.view}
         facets={facets}
         libraryPath={infoQuery.data?.path ?? null}

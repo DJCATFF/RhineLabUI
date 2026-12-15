@@ -1,0 +1,115 @@
+.fae {
+  width: min(860px, 92vw);
+  height: min(820px, 92vh);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-panel);
+  color: var(--text);
+  font: 14px/1.65 var(--font-ui);
+  box-shadow: var(--shadow-panel);
+  overflow-wrap: anywhere;
+}
+.fae[open] {
+  display: flex;
+  flex-direction: column;
+}
+.fae::backdrop {
+  background: #26242166;
+}
+.fae header,
+.fae .target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 24px;
+}
+.fae strong,
+.fae .target span {
+  margin-right: auto;
+}
+.fae strong {
+  font-size: 18px;
+}
+.fae button {
+  font: inherit;
+  color: var(--accent);
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+.fae button:hover,
+.fae button[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+.fae button.send {
+  background: var(--accent);
+  color: white;
+}
+.fae button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.fae section {
+  flex: 1;
+  overflow: auto;
+  padding: 18px 30px;
+}
+.fae footer {
+  max-height: 55%;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  padding: 14px 24px;
+  background: var(--surface-raised);
+}
+.fae article {
+  margin: 12px 0;
+  padding: 14px 20px;
+  border-left: 3px solid var(--line-strong);
+  background: var(--surface-raised);
+}
+.fae article:nth-of-type(even) {
+  border-color: var(--accent);
+}
+.fae p {
+  white-space: pre-wrap;
+  margin: 8px 0 14px;
+  user-select: text;
+}
+.fae summary {
+  cursor: pointer;
+}
+.fae small,
+.fae summary,
+.fae .target {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.fae label {
+  display: block;
+  margin: 12px 0;
+}
+.fae textarea,
+.fae input:not([type='checkbox']) {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  color: inherit;
+  background: white;
+  font: inherit;
+  margin: 6px 0 10px;
+}
+.fae textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+.fae [role='alert'] {
+  color: var(--danger);
+  padding: 0 24px;
+}

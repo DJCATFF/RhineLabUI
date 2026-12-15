@@ -53,6 +53,7 @@ export interface DeskLibrary {
 declare global {
   interface Window {
     desk?: {
+      assistant: (action: string, input?: unknown) => Promise<unknown>;
       pickFolder: () => Promise<string | null>;
       scan: (folder: string) => Promise<unknown>;
       hash: (file: string) => Promise<unknown>;

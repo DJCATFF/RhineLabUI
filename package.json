@@ -5,6 +5,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "desk": "npm --prefix apps/workbench run build && npm --prefix apps/desktop start",
     "postinstall": "node scripts/patch-rolling-number.mjs",
     "predev": "node scripts/patch-rolling-number.mjs && node scripts/export-records.mjs",
     "dev": "vite --host 127.0.0.1",

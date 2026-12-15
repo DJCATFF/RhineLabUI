@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld("desk", {
+  assistant: (action: string, input?: unknown) => ipcRenderer.invoke("assistant:run", action, input),
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke("probe:pick-folder"),
   scan: (folder: string): Promise<unknown> => ipcRenderer.invoke("probe:scan", folder),
   hash: (file: string): Promise<unknown> => ipcRenderer.invoke("probe:hash", file),

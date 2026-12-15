@@ -4,6 +4,8 @@ import { createReadStream } from "node:fs";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import { libraryPath, openLibrary } from "./library/db";
+import { safeStorage } from "electron";
+import { assistant } from "./assistant";
 import { importFolder } from "./library/importer";
 import { importLegacyExport } from "./library/legacy";
 import { runLibraryRegression } from "./library/regress";
@@ -134,6 +136,24 @@ if (!app.requestSingleInstanceLock()) {
     console.log("SEARCH_INDEX " + JSON.stringify(ensureSearchIndex()));
     onJobsChanged(broadcastJobs);
     recoverInterruptedJobs();
+    const handleAssistant = assistant(openLibrary(), {
+      seal(value) {
+        if (!safeStorage.isEncryptionAvailable() || (process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text"))
+          throw Error("系统密钥存储不可用");
+        return safeStorage.encryptString(value).toString("base64");
+      },
+      unseal(value) {
+        try { return safeStorage.decryptString(Buffer.from(value, "base64")); }
+        catch { throw Error("请在本机重新填写 API Key"); }
+      },
+    });
+    ipcMain.handle("assistant:run", (event, action, input) => {
+      const frame = event.senderFrame;
+      if (!win || event.sender !== win.webContents || !frame || frame !== event.sender.mainFrame ||
+          frame.url.split(/[?#]/)[0] !== workbenchUrl("index.html") || DEV_URL)
+        throw Error("助手仅在内置桌面工作台可用");
+      return handleAssistant(action, input);
+    });
     createWindow();
     void runExtractionQueue();
     app.on("activate", () => {
