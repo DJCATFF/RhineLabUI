@@ -53,6 +53,7 @@ export interface DeskLibrary {
 declare global {
   interface Window {
     desk?: {
+      inbox:(files:File[],retry:string|undefined,base:string,model:string)=>Promise<{ids:string[];skipped:number;duplicates:number}>;
       assistant: (action: string, input?: unknown) => Promise<unknown>;
       pickFolder: () => Promise<string | null>;
       scan: (folder: string) => Promise<unknown>;

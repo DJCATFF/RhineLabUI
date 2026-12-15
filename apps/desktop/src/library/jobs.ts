@@ -99,7 +99,7 @@ export function queueExtraction(ids: string[]): number {
         | { kind: string; extracted: string | null; deleted_at: string | null; managed: number }
         | undefined;
       if (!resource || resource.deleted_at) continue;
-      if (!isExtractable(resource.kind) || !resource.managed) continue;
+      if ((!isExtractable(resource.kind) && !(resource.kind==="office" && db.prepare("SELECT 1 FROM files WHERE resource_id=? AND ext IN ('.docx','.xlsx','.pptx')").get(id))) || !resource.managed) continue;
       if (resource.extracted && resource.extracted.trim()) continue;
       const job = readJob.get(id, EXTRACT_JOB) as { id: string; status: string } | undefined;
       if (job && (job.status === "pending" || job.status === "running" || job.status === "done")) continue;

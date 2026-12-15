@@ -1,0 +1,47 @@
+.ai-drop {
+  margin: 14px 20px 0;
+  padding: 14px 18px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface-panel);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ai-drop.over {
+  background: var(--accent-soft);
+}
+.ai-drop p {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 5px 0 0;
+  line-height: 1.5;
+}
+.ai-drop p:empty {
+  display: none;
+}
+.ai-drop [role='status'],
+.ai-result strong {
+  color: var(--accent);
+}
+.ai-drop > div + div {
+  display: grid;
+  gap: 6px;
+  flex: none;
+}
+.ai-result {
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.ai-result p {
+  margin: 4px 0 12px;
+  white-space: pre-wrap;
+}
+.ai-result small {
+  color: var(--text-muted);
+}

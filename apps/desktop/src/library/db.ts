@@ -47,6 +47,13 @@ CREATE TABLE IF NOT EXISTS resources (
   deleted_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS ai_inbox (
+  resource_id TEXT PRIMARY KEY REFERENCES resources(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  result TEXT,
+  error TEXT
+);
+
 CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY,
   resource_id TEXT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,

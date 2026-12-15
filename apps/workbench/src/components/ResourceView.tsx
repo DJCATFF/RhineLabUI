@@ -44,6 +44,10 @@ interface ResourceViewProps {
 }
 
 function statusBadge(item: ResourceItem) {
+  if (item.analysisStatus) {
+    const states: Record<string,string> = {waiting:"等待分析",running:"分析中",done:"已分析",failed:"分析失败"};
+    return <span className={`badge-soft badge-status is-${item.analysisStatus}`}>{states[item.analysisStatus]}</span>;
+  }
   if (!isExtractableKind(item.kind)) return null;
   const label = STATUS_LABEL[item.status];
   if (!label || item.status === "ready") return null;

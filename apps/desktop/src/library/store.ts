@@ -20,6 +20,7 @@ export interface ListParams {
 }
 
 export interface ResourceRow {
+  analysis_status: string | null;
   id: string;
   archive_no: number;
   title: string;
@@ -41,6 +42,7 @@ export interface ResourceRow {
 }
 
 export interface ResourceItem {
+  analysisStatus: string | null;
   id: string;
   archiveNo: number;
   title: string;
@@ -62,6 +64,7 @@ export interface ResourceItem {
 }
 
 const SELECT_COLUMNS = `
+  (SELECT status FROM ai_inbox WHERE resource_id=r.id) AS analysis_status,
   r.id, r.archive_no, r.title, r.kind, r.status, r.favorite, r.inbox,
   r.created_at, r.updated_at, r.deleted_at,
   (SELECT f.path FROM files f WHERE f.resource_id = r.id ORDER BY f.created_at LIMIT 1) AS file_path,
@@ -81,6 +84,7 @@ function toItem(row: ResourceRow): ResourceItem {
   return {
     id: row.id,
     archiveNo: row.archive_no,
+    analysisStatus: row.analysis_status,
     title: row.title,
     kind: row.kind,
     status: row.status,
@@ -413,8 +417,10 @@ export function getResource(id: string) {
     | { id: string; status: string; attempts: number; error: string | null; updated_at: string }
     | undefined;
 
+  const analysis=db.prepare("SELECT status,error,result FROM ai_inbox WHERE resource_id=?").get(id);
   return {
     ...toItem(row),
+    analysis:analysis?{status:analysis.status,error:analysis.error,result:analysis.result?JSON.parse(String(analysis.result)):null}:null,
     note: text.note,
     summary: text.summary,
     extracted: text.extracted,

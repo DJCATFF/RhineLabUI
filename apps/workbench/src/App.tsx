@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "./components/Sidebar";
 import { Assistant } from "./components/Assistant";
+import { Inbox } from "./components/Inbox";
 import { Toolbar } from "./components/Toolbar";
 import { ResourceView } from "./components/ResourceView";
 import type { BatchAction } from "./components/ResourceView";
@@ -537,7 +538,7 @@ export function App() {
   const showJobs = Boolean(jobs && (jobsActive > 0 || jobs.failed > 0));
 
   return (
-    <div className={`app${workspace.detailOpen ? " with-detail" : ""}`}>
+    <div className={`app${workspace.detailOpen ? " with-detail" : ""}`} onDragOver={e=>e.preventDefault()} onDrop={e=>e.preventDefault()}>
       {window.desk?.assistant && <Assistant open={assistantOpen} close={() => setAssistantOpen(false)} resource={detailQuery.data} />}
       <Sidebar
         onAssistant={window.desk?.assistant ? () => setAssistantOpen(true) : undefined}
@@ -565,6 +566,12 @@ export function App() {
           disabled={!hasLibrary}
         />
 
+        {workspace.view.kind==="inbox" && window.desk?.inbox && !assistantOpen &&
+          <Inbox detail={detailQuery.data} settings={()=>setAssistantOpen(true)} selected={id=>{
+            void queryClient.invalidateQueries({ queryKey: ["index-status"] });
+            setSearchInput("");setSearch("");
+            setWorkspace(current=>({...current,selectedId:id,detailOpen:true,search:"",kinds:[]}));
+          }}/>}
         <ResourceView
           view={workspace.view}
           items={items}

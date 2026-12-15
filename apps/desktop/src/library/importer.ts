@@ -23,6 +23,7 @@ const MAX_FILE_BYTES = 4 * 1024 * 1024 * 1024;
 const MIME: Record<string, string> = {
   ".pdf": "application/pdf",
   ".txt": "text/plain",
+  ".csv": "text/csv",
   ".md": "text/markdown",
   ".markdown": "text/markdown",
   ".png": "image/png",
@@ -45,7 +46,7 @@ const MIME: Record<string, string> = {
 
 export function kindOf(ext: string): string {
   if (ext === ".pdf") return "pdf";
-  if (ext === ".txt" || ext === ".md" || ext === ".markdown") return "text";
+  if ([".txt",".md",".markdown",".csv"].includes(ext)) return "text";
   if ([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"].includes(ext)) return "image";
   if ([".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx"].includes(ext)) return "office";
   if ([".zip", ".rar", ".7z", ".tar", ".gz"].includes(ext)) return "archive";
@@ -92,9 +93,12 @@ async function hashFile(file: string): Promise<string> {
 }
 
 export async function importFolder(root: string, onProgress: (progress: ImportProgress) => void) {
+  return importFiles(root,await collect(root),onProgress);
+}
+
+export async function importFiles(root:string,paths:string[],onProgress:(progress:ImportProgress)=>void=()=>{}) {
   const started = Date.now();
   onProgress({ phase: "scan", index: 0, total: 0, current: root });
-  const paths = await collect(root);
 
   const incoming = [];
   let skipped = 0;
@@ -102,7 +106,7 @@ export async function importFolder(root: string, onProgress: (progress: ImportPr
   for (let index = 0; index < paths.length; index += 1) {
     const file = paths[index];
     const info = await stat(file).catch(() => null);
-    if (!info || info.size === 0 || info.size > MAX_FILE_BYTES) {
+    if (!info?.isFile() || info.size === 0 || info.size > MAX_FILE_BYTES) {
       skipped += 1;
       continue;
     }
@@ -142,5 +146,5 @@ export async function importFolder(root: string, onProgress: (progress: ImportPr
     elapsedMs: Date.now() - started,
   };
   onProgress(summary);
-  return { ...summary, sourceId: result.sourceId };
+  return { ...summary, sourceId: result.sourceId,ids:result.ids };
 }

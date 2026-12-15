@@ -50,7 +50,7 @@ function facetName(view: NavView, facets: Facets | undefined): string | null {
 export function viewTitle(view: NavView, facets: Facets | undefined): string {
   switch (view.kind) {
     case "inbox":
-      return "收件箱";
+      return "智能收件箱";
     case "recent":
       return "最近阅读";
     case "favorite":

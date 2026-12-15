@@ -117,8 +117,9 @@ export function assistant(db: DatabaseSync, vault: Vault, request: typeof fetch 
       case 'forget':
         db.prepare('DELETE FROM assistant_memory WHERE id=?').run(required(p.id, 80));
         return state();
+      case 'catalog':
       case 'ask': {
-        if (busy) throw Error('正在等待上一条回复');
+        if (busy && action==='ask') throw Error('正在等待上一条回复');
         const c = config();
         if (!c || c.base !== p.base || c.model !== p.model) throw Error('请检查当前 API 设置');
         const prompt = required(p.prompt, 6000);
@@ -145,9 +146,9 @@ export function assistant(db: DatabaseSync, vault: Vault, request: typeof fetch 
           )
         )
           throw Error('记忆已变化或超过 10 条，请重新选择');
-        const excerpt = p.excerpt ? required(p.excerpt, 13000) : '';
+        const excerpt = p.excerpt ? required(p.excerpt, action==='catalog'?24000:13000) : '';
         const content = JSON.stringify({ 参考记忆: notes, 文档摘录: excerpt, 用户请求: prompt });
-        busy = true;
+        if(action==='ask')busy = true;
         try {
           const headers: Record<string, string> = { 'Content-Type': 'application/json' };
           if (c.secret) headers.Authorization = 'Bearer ' + vault.unseal(c.secret);
@@ -176,7 +177,7 @@ export function assistant(db: DatabaseSync, vault: Vault, request: typeof fetch 
             throw Error('未收到文本回复，请检查接口兼容性');
           return p.suggest ? splitSuggestions(answer.trim(), prompt) : answer.trim();
         } finally {
-          busy = false;
+          if(action==='ask')busy = false;
         }
       }
       default:

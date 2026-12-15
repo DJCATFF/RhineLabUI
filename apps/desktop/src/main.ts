@@ -6,6 +6,7 @@ import * as path from "node:path";
 import { libraryPath, openLibrary } from "./library/db";
 import { safeStorage } from "electron";
 import { assistant } from "./assistant";
+import { inbox } from "./library/catalog";
 import { importFolder } from "./library/importer";
 import { importLegacyExport } from "./library/legacy";
 import { runLibraryRegression } from "./library/regress";
@@ -147,11 +148,14 @@ if (!app.requestSingleInstanceLock()) {
         catch { throw Error("请在本机重新填写 API Key"); }
       },
     });
+    const enqueue=inbox(handleAssistant,broadcastJobs);
     ipcMain.handle("assistant:run", (event, action, input) => {
       const frame = event.senderFrame;
       if (!win || event.sender !== win.webContents || !frame || frame !== event.sender.mainFrame ||
           frame.url.split(/[?#]/)[0] !== workbenchUrl("index.html") || DEV_URL)
         throw Error("助手仅在内置桌面工作台可用");
+      if(action==="inbox")return enqueue(input.files,input.retry,input.base,input.model);
+      if(action==="catalog")throw Error("仅允许收件箱提交");
       return handleAssistant(action, input);
     });
     createWindow();

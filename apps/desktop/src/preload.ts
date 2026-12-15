@@ -1,6 +1,8 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 contextBridge.exposeInMainWorld("desk", {
+  inbox: (files: File[],retry:string|undefined,base:string,model:string) =>
+    ipcRenderer.invoke("assistant:run","inbox",{files:files.map(file=>webUtils.getPathForFile(file)),retry,base,model}),
   assistant: (action: string, input?: unknown) => ipcRenderer.invoke("assistant:run", action, input),
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke("probe:pick-folder"),
   scan: (folder: string): Promise<unknown> => ipcRenderer.invoke("probe:scan", folder),

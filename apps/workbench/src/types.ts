@@ -37,6 +37,7 @@ export interface IndexStatus {
 }
 
 export interface ResourceItem {
+  analysisStatus?: string | null;
   id: string;
   archiveNo: number;
   title: string;
@@ -96,6 +97,7 @@ export interface JobsSummary {
 export type ExtractTruncation = "chars" | "pages";
 
 export interface ResourceDetail extends ResourceItem {
+  analysis?: {status:string;error?:string;result?:{summary:string;category:string;tags:string[];customers:string[];specs:string[];experiments:string[];partial:boolean;model:string}};
   note: string | null;
   summary: string | null;
   extracted: string | null;

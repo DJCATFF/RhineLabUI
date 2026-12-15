@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Facets, ResourceDetail } from "../types";
 import { archiveLabel, formatDate, formatSize, parentPath } from "../api";
 import { KIND_LABEL, isExtractableKind, isReadable } from "../types";
+import { Analysis } from "./Inbox";
 import { Preview } from "./Preview";
 import { IconClose, IconCollection, IconFolderOpen, IconRead, IconRestore, IconStar, IconTrash } from "./Icons";
 
@@ -236,7 +237,7 @@ export function DetailPanel(props: DetailPanelProps) {
 
         <section className="block">
           <p className="block-title">摘要</p>
-          <p className="block-placeholder">{detail.summary?.trim() || "尚未生成摘要。保存、检索与阅读不依赖这一步，AI 编目可在之后补齐。"}</p>
+          <Analysis detail={detail}/>
         </section>
 
         <section className="block">

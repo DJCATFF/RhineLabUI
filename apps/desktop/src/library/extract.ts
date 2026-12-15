@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { officeText } from "./office";
 import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -142,7 +143,13 @@ function codePointLength(text: string): number {
 }
 
 function readPlainText(buffer: Buffer, limits: ExtractLimits): ExtractResult {
-  const raw = buffer.toString("utf8").replace(/^\uFEFF/, "").trim();
+  let decoded: string;
+  if (buffer[0] === 0xff && buffer[1] === 0xfe) decoded = buffer.toString("utf16le");
+  else {
+    try { decoded = new TextDecoder("utf-8",{fatal:true}).decode(buffer); }
+    catch { decoded = new TextDecoder("gb18030").decode(buffer); }
+  }
+  const raw = decoded.replace(/^\uFEFF/, "").trim();
   if (!raw) throw new Error("文件里没有可抽取的文本");
   const truncated = raw.length > limits.maxChars;
   return {
@@ -246,6 +253,10 @@ export async function extractOriginal(target: ExtractTarget, options: ExtractOpt
   const sha256 = createHash("sha256").update(buffer).digest("hex");
   if (buffer.byteLength !== target.size || sha256 !== target.sha256) {
     throw new Error("原件与登记信息不一致，可能已被修改，未写入正文");
+  }
+  if (target.kind === "office") {
+    const text=await officeText(buffer,path.extname(target.path).toLowerCase());
+    return {...readPlainText(Buffer.from(text),limits),bytes:buffer.length,sha256:target.sha256};
   }
   if (target.kind === "text") return readPlainText(buffer, limits);
   if (target.kind === "pdf") return readPdfText(buffer, limits, options.onProgress);

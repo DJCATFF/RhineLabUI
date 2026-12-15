@@ -92,7 +92,7 @@ export function Sidebar({
           <NavRow
             active={view.kind === "inbox"}
             icon={<IconInbox />}
-            label="收件箱"
+            label="智能收件箱"
             count={facets?.inbox}
             onClick={() => onSelect({ kind: "inbox" })}
           />

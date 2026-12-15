@@ -1,0 +1,98 @@
+const { _electron } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { resolve } = require('node:path');
+const { mkdtempSync, writeFileSync } = require('node:fs');
+const assert = require('node:assert/strict');
+const root = mkdtempSync(resolve(require('node:os').tmpdir(), 'apex-inbox-'));
+const file = resolve(root, '工程记录.csv');
+writeFileSync(file, '客户,规格,试验\n示例电源,450V 470μF,高温负荷 105℃');
+const calls = [];
+const server = require('node:http').createServer(async (req, res) => {
+  let body = '';
+  for await (const data of req) body += data;
+  calls.push(JSON.parse(body));
+  const result = {
+    category: '试验报告',
+    summary: '验证寿命性能',
+    tags: ['寿命', '电容器'],
+    customers: ['示例电源', '虚构客户'],
+    specs: ['450V 470μF', '400V'],
+    experiments: ['高温负荷 105℃'],
+  };
+  res.end(
+    JSON.stringify({
+      choices: [{ message: { content: calls.length === 1 ? 'bad' : JSON.stringify(result) } }],
+    }),
+  );
+});
+(async () => {
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  for (let i = 0; i < 2; i++) {
+    const app = await _electron.launch({
+      executablePath: require('electron'),
+      args: ['--user-data-dir=' + root, resolve(__dirname, '..')],
+    });
+    try {
+      const p = await app.firstWindow();
+      p.setDefaultTimeout(12000);
+      const click = (text) => p.getByText(text, { exact: true }).first().click();
+      await click('智能收件箱');
+      if (!i) {
+        await click('设置接口');
+        const d = p.locator('dialog.fae');
+        await d
+          .locator('input')
+          .nth(0)
+          .fill('http://127.0.0.1:' + server.address().port + '/v1');
+        await d.locator('input').nth(1).fill('mock');
+        await click('保存并进入对话');
+        await d.locator('summary').waitFor();
+        await d.locator('[aria-label="关闭助手"]').click();
+        await p.getByText('选择文件', { exact: true }).waitFor();
+        const client = await p.context().newCDPSession(p);
+        const box = await p.locator('.ai-drop').boundingBox();
+        const data = { items: [], files: [file], dragOperationsMask: 1 };
+        for (const type of ['dragEnter', 'dragOver', 'drop'])
+          await client.send('Input.dispatchDragEvent', {
+            type,
+            x: box.x + 20,
+            y: box.y + 20,
+            data,
+          });
+        await click('重试分析');
+        await p.locator('.ai-result').waitFor();
+        const text = await p.locator('.ai-result').innerText();
+        for (const term of ['示例电源', '450V 470μF', '高温负荷 105℃', '验证寿命性能', '试验报告'])
+          assert.ok(text.includes(term));
+        assert.doesNotMatch(text, /虚构客户|400V/);
+        const {docx,pdf}=await import('../../api/scripts/extraction-fixtures.mjs');
+        const word=resolve(root,'记录.docx'), report=resolve(root,'记录.pdf');
+        writeFileSync(word,docx);
+        writeFileSync(report,pdf);
+        await p.locator('.ai-drop input').setInputFiles([file,word,report]);
+        await p.getByText(/重复 1 份/).waitFor();
+        await p.getByText('已分析',{exact:true}).nth(2).waitFor();
+      }
+      const rows = await p.evaluate(() => window.desk.library.list({ view: 'inbox', limit: 10 }));
+      assert.equal(rows.total, 3);
+      assert.ok(rows.items[0].tags.includes('寿命'));
+      const detail = await p.evaluate((id) => window.desk.library.get(id), rows.items[0].id);
+      assert.equal(detail.analysis.result.category, '试验报告');
+      assert.equal(calls.length, 4);
+      assert.ok(!JSON.stringify(calls).includes('工程记录'));
+    } catch (e) {
+      console.log((await pText(app)).slice(0, 600));
+      throw e;
+    } finally {
+      await app.close();
+    }
+  }
+  console.log('PASS: native drop, retry, grounded fields, tags, duplicate, restart');
+})()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => server.close());
+async function pText(app) {
+  return app.windows()[0]?.locator('body').innerText() ?? '';
+}
