@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { initNetwork } from "./network";
 import { app } from "electron";
 import { mkdirSync } from "node:fs";
 import * as path from "node:path";
@@ -202,6 +203,7 @@ export function openLibrary(): DatabaseSync {
     db.exec("ALTER TABLE files ADD COLUMN name TEXT;");
   }
   allowSharedOriginals(db);
+  initNetwork(db);
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
     | { value: string }
     | undefined;

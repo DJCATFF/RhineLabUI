@@ -3,10 +3,12 @@ import type { Facets, ResourceDetail } from "../types";
 import { archiveLabel, formatDate, formatSize, parentPath } from "../api";
 import { KIND_LABEL, isExtractableKind, isReadable } from "../types";
 import { Analysis } from "./Inbox";
+import { SourceLinks } from "./Network";
 import { Preview } from "./Preview";
 import { IconClose, IconCollection, IconFolderOpen, IconRead, IconRestore, IconStar, IconTrash } from "./Icons";
 
 interface DetailPanelProps {
+  onNetwork:(id:string)=>void;
   detail: ResourceDetail | null;
   loading: boolean;
   facets: Facets | undefined;
@@ -238,6 +240,7 @@ export function DetailPanel(props: DetailPanelProps) {
         <section className="block">
           <p className="block-title">摘要</p>
           <Analysis detail={detail}/>
+          {detail.analysis?.result && !detail.deletedAt && <SourceLinks resource={detail.id} open={props.onNetwork}/>}
         </section>
 
         <section className="block">

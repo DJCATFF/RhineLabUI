@@ -64,19 +64,48 @@ const server = require('node:http').createServer(async (req, res) => {
         for (const term of ['示例电源', '450V 470μF', '高温负荷 105℃', '验证寿命性能', '试验报告'])
           assert.ok(text.includes(term));
         assert.doesNotMatch(text, /虚构客户|400V/);
-        const {docx,pdf}=await import('../../api/scripts/extraction-fixtures.mjs');
-        const word=resolve(root,'记录.docx'), report=resolve(root,'记录.pdf');
-        writeFileSync(word,docx);
-        writeFileSync(report,pdf);
-        await p.locator('.ai-drop input').setInputFiles([file,word,report]);
+        const { docx, pdf } = await import('../../api/scripts/extraction-fixtures.mjs');
+        const word = resolve(root, '记录.docx'),
+          report = resolve(root, '记录.pdf');
+        writeFileSync(word, docx);
+        writeFileSync(report, pdf);
+        await p.locator('.ai-drop input').setInputFiles([file, word, report]);
         await p.getByText(/重复 1 份/).waitFor();
-        await p.getByText('已分析',{exact:true}).nth(2).waitFor();
+        await p.getByText('已分析', { exact: true }).nth(2).waitFor();
       }
       const rows = await p.evaluate(() => window.desk.library.list({ view: 'inbox', limit: 10 }));
       assert.equal(rows.total, 3);
       assert.ok(rows.items[0].tags.includes('寿命'));
       const detail = await p.evaluate((id) => window.desk.library.get(id), rows.items[0].id);
       assert.equal(detail.analysis.result.category, '试验报告');
+      assert.equal(calls.length, 4);
+      await click('工程知识网络');
+      const panel = p.locator('dialog.dossiers');
+      await panel.locator('.dossier-row').filter({ hasText: '示例电源' }).click();
+      await panel.locator('h2').getByText('示例电源').waitFor();
+      assert.equal(await panel.locator('.neighbor').count(), 2);
+      if (!i) {
+        await panel.locator('textarea').fill('第一批样品待核对');
+        await click('保存备注');
+        await p.waitForFunction(
+          () =>
+            document.querySelector('dialog.dossiers textarea')?.value === '第一批样品待核对' &&
+            document.querySelector('dialog.dossiers article button[aria-pressed]')?.disabled ===
+              false,
+        );
+        await panel.getByText('已确认', { exact: true }).click();
+      } else {
+        assert.equal(await panel.locator('textarea').inputValue(), '第一批样品待核对');
+        assert.equal(
+          await panel.getByText('已确认', { exact: true }).getAttribute('aria-pressed'),
+          'true',
+        );
+      }
+      await panel.locator('.neighbor').filter({ hasText: '470' }).click();
+      await panel.locator('h2').filter({ hasText: '470' }).waitFor();
+      await panel.locator('.open-source').click();
+      await p.locator('.source-links button').filter({ hasText: '示例电源' }).click();
+      await panel.locator('h2').filter({ hasText: '示例电源' }).waitFor();
       assert.equal(calls.length, 4);
       assert.ok(!JSON.stringify(calls).includes('工程记录'));
     } catch (e) {

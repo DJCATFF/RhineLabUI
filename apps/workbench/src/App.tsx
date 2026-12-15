@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "./components/Sidebar";
 import { Assistant } from "./components/Assistant";
 import { Inbox } from "./components/Inbox";
+import { Network } from "./components/Network";
 import { Toolbar } from "./components/Toolbar";
 import { ResourceView } from "./components/ResourceView";
 import type { BatchAction } from "./components/ResourceView";
@@ -36,6 +37,7 @@ const PHASE_LABEL: Record<string, string> = {
 };
 
 export function App() {
+  const [network,setNetwork]=useState<string|null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const queryClient = useQueryClient();
   const hasLibrary = Boolean(window.desk?.library);
@@ -170,6 +172,7 @@ export function App() {
     const bridge = window.desk?.library;
     if (!bridge) return;
     return bridge.onJobsChanged(() => {
+      void queryClient.invalidateQueries({ queryKey: ["network"] });
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
       void queryClient.invalidateQueries({ queryKey: ["list"] });
       void queryClient.invalidateQueries({ queryKey: ["facets"] });
@@ -484,7 +487,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (document.querySelector("dialog.fae[open]")) return;
+      if (document.querySelector("dialog[open]")) return;
       const target = event.target as HTMLElement | null;
       const typing = Boolean(
         target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable),
@@ -540,7 +543,12 @@ export function App() {
   return (
     <div className={`app${workspace.detailOpen ? " with-detail" : ""}`} onDragOver={e=>e.preventDefault()} onDrop={e=>e.preventDefault()}>
       {window.desk?.assistant && <Assistant open={assistantOpen} close={() => setAssistantOpen(false)} resource={detailQuery.data} />}
+      {network!==null && <Network initial={network} close={()=>setNetwork(null)} openSource={id=>{
+        setNetwork(null);setSearchInput("");setSearch("");
+        setWorkspace(current=>({...current,view:{kind:"all"},search:"",kinds:[],selectedId:id,detailOpen:true}));
+      }}/>}
       <Sidebar
+        onNetwork={window.desk?.assistant ? ()=>setNetwork("") : undefined}
         onAssistant={window.desk?.assistant ? () => setAssistantOpen(true) : undefined}
         view={workspace.view}
         facets={facets}
@@ -602,6 +610,7 @@ export function App() {
 
       {workspace.detailOpen && (
         <DetailPanel
+          onNetwork={setNetwork}
           detail={detailQuery.data ?? null}
           loading={detailQuery.isFetching}
           facets={facets}
