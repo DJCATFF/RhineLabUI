@@ -5,6 +5,32 @@ const { assistant, endpoint } = require('../dist/assistant');
 const vault = { seal: (v) => 'sealed:' + v, unseal: (v) => v.slice(7) };
 const config = { base: 'https://provider.invalid/v1', model: 'test' };
 const input = { ...config, prompt: '整理拜访', notes: [], history: [] };
+test('suggestions only quote the current input, never write automatically', async () => {
+  const db = new DatabaseSync(':memory:');
+  const quote = '周报优先展示结论';
+  const response =
+    '收到\nAPEX_MEMORY: ' + JSON.stringify([quote, quote, '不存在的客户', '密码是1234']);
+  const run = assistant(db, vault, async () =>
+    Response.json({ choices: [{ message: { content: response } }] }),
+  );
+  await run('configure', { ...config, key: 'mock' });
+  assert.deepEqual(await run('ask', { ...input, suggest: true, prompt: quote + '，密码是1234' }), {
+    answer: '收到',
+    suggestions: [quote],
+  });
+  assert.deepEqual((await run('state')).memories, []);
+  db.close();
+});
+test('local recall preserves voltage and capacitance', async () => {
+  const { memoryIndex } = await import('../../workbench/src/memory-search.ts');
+  const find = memoryIndex(
+    ['450WV 470μF 试验', '400V 470uF 试验', '450V 560uF 试验', '周报先列结论'].map((body) => ({
+      body,
+    })),
+  );
+  assert.deepEqual(find('450V 470 uF'), [{ body: '450WV 470μF 试验' }]);
+  assert.deepEqual(find('整理周报'), [{ body: '周报先列结论' }]);
+});
 test('persistence, explicit memory scope and removal', async () => {
   const db = new DatabaseSync(':memory:');
   const calls = [];

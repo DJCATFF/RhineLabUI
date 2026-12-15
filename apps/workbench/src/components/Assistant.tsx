@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { memoryIndex } from '../memory-search';
 import type { ResourceDetail } from '../types';
 import './assistant.css';
 
 type Memory = { id: string; body: string; updated: string };
 type State = { base: string; model: string; hasKey: boolean; memories: Memory[] };
-type Turn = { role: 'assistant' | 'user'; content: string };
+type Turn = { role: 'assistant' | 'user'; content: string; suggestions?: string[] };
 const templates = {
   拜访纪要: '请整理拜访日期、客户、对象、需求、承诺和跟进期限。未知项列为待确认。\n',
   试验对比:
@@ -33,11 +34,22 @@ export function Assistant({
     [prompt, ask] = useState('');
   const [turns, chat] = useState<Turn[]>([]),
     [notes, pick] = useState<string[]>([]);
+  const [suggest, enableSuggestions] = useState(true);
+  const [candidate, selectCandidate] = useState('');
+  const find = useMemo(() => memoryIndex(state.memories), [state.memories]);
+  const matches = useMemo(() => find(prompt), [find, prompt]);
+  const dismiss = (quote: string) =>
+    chat((prev) =>
+      prev.map((t) => ({ ...t, suggestions: t.suggestions?.filter((q) => q !== quote) })),
+    );
   const [excerpt, attach] = useState(''),
     [base, host] = useState(''),
     [model, name] = useState(''),
     [key, token] = useState('');
   const reset = () => {
+    selectCandidate('');
+    edit('');
+    write('');
     chat([]);
     pick([]);
     attach('');
@@ -50,10 +62,18 @@ export function Assistant({
     try {
       const result = await window.desk!.assistant(action, input);
       if (action === 'ask') {
+        const reply =
+          typeof result === 'string'
+            ? { answer: result, suggestions: [] }
+            : (result as { answer: string; suggestions: string[] });
         chat((prev) => [
           ...prev,
           { role: 'user', content: prompt },
-          { role: 'assistant', content: String(result) },
+          {
+            role: 'assistant',
+            content: reply.answer,
+            suggestions: reply.suggestions.filter((q) => !state.memories.some((m) => m.body === q)),
+          },
         ]);
         ask('');
         attach('');
@@ -68,6 +88,11 @@ export function Assistant({
           if (action !== 'state') reset();
           show(next.base ? '对话' : '接口设置');
         } else {
+          if (action === 'remember' && candidate) {
+            dismiss(candidate);
+            show('对话');
+          }
+          selectCandidate('');
           pick([]);
           edit('');
           write('');
@@ -91,7 +116,9 @@ export function Assistant({
   useEffect(() => {
     if (open && tab === '对话') end.current?.scrollIntoView();
   }, [turns, tab, open]);
-  const history = turns.slice(-6).map((t) => ({ ...t, content: t.content.slice(0, 12000) }));
+  const history = turns
+    .slice(-6)
+    .map((t) => ({ role: t.role, content: t.content.slice(0, 12000) }));
   const ref =
     resource?.extracted && !resource.deletedAt
       ? (resource.title + '\n' + resource.extracted.slice(0, 12000)).slice(0, 13000)
@@ -205,6 +232,7 @@ export function Assistant({
           <button
             onClick={() => {
               edit('');
+              selectCandidate('');
               write('');
             }}
           >
@@ -217,6 +245,7 @@ export function Assistant({
               <button
                 onClick={() => {
                   edit(m.id);
+                  selectCandidate('');
                   write(m.body);
                   dialog.current?.querySelector('textarea')?.focus();
                 }}
@@ -249,7 +278,7 @@ export function Assistant({
               <>
                 <h2>今天想整理什么？</h2>
                 <p>
-                  选中资料后可以附上正文。对话仅在本次应用运行期间保留，需要长期使用的内容可编辑后保存为记忆。
+                  输入客户、规格或主题可查找本地记忆，点击后才会附带。对话仅在本次运行期间保留。
                 </p>
               </>
             )}
@@ -261,18 +290,71 @@ export function Assistant({
                   disabled={busy}
                   onClick={() => {
                     edit('');
+                    selectCandidate('');
                     write(t.content.slice(0, 2000));
                     show('长期记忆');
                   }}
                 >
                   编辑并记忆{t.content.length > 2000 ? '前 2000 字' : ''}
                 </button>
+                {t.suggestions?.map((q) => (
+                  <div className="suggestion" key={q}>
+                    <small>取自本轮输入 · 尚未保存</small>
+                    <p>{q}</p>
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        edit('');
+                        selectCandidate(q);
+                        write(q);
+                        show('长期记忆');
+                      }}
+                    >
+                      审阅并记忆
+                    </button>
+                    <button disabled={busy} onClick={() => dismiss(q)}>
+                      忽略
+                    </button>
+                  </div>
+                ))}
               </article>
             ))}
             {busy && <p>处理中…</p>}
             <div ref={end} />
           </section>
           <footer>
+            {matches.length > 0 && (
+              <div className="matches">
+                <small>本地相关记忆 · 点击附带或取消</small>
+                {matches.map((m) => (
+                  <button
+                    key={m.id}
+                    title={m.body}
+                    aria-pressed={notes.includes(m.body)}
+                    disabled={busy || (!notes.includes(m.body) && notes.length >= 10)}
+                    onClick={() =>
+                      pick(
+                        notes.includes(m.body)
+                          ? notes.filter((n) => n !== m.body)
+                          : [...notes, m.body],
+                      )
+                    }
+                  >
+                    {notes.includes(m.body) ? '✓ ' : '＋ '}
+                    {m.body}
+                  </button>
+                ))}
+              </div>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                checked={suggest}
+                disabled={busy}
+                onChange={(e) => enableSuggestions(e.target.checked)}
+              />{' '}
+              从本轮输入建议长期记忆
+            </label>
             <details>
               <summary>
                 本次附带 {notes.length} 条记忆 · 摘录 {excerpt.length} 字 · 最近{' '}
@@ -338,6 +420,7 @@ export function Assistant({
                   base: state.base,
                   model: state.model,
                   prompt,
+                  suggest,
                   history,
                   notes,
                   excerpt,
