@@ -126,8 +126,14 @@ const created = [];
     assert.equal(await page.evaluate(() => window.rhine.stats().selected), code);
     await page.getByRole('button', { name: '我的文档 ↗' }).click();
     await page.getByRole('searchbox', { name: '搜索文档' }).fill('跨列知识测试');
+    const search = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/documents' && url.searchParams.get('q') === '跨列知识测试';
+    });
     await page.getByRole('button', { name: '搜索', exact: true }).click();
-    await page.getByRole('button', { name: new RegExp(`${prefix}\\.txt`) }).click();
+    assert.equal((await search).status(), 200);
+    await page.getByRole('dialog', { name: '我的文档' })
+      .getByRole('button', { name: new RegExp(`${prefix}\\.txt`) }).click();
     await page.waitForFunction(() =>
       document.querySelector('.apex-text')?.textContent.includes('跨列知识测试'),
     );
