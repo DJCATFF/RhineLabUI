@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "./components/Sidebar";
-import { Home } from "./components/Home";
+
 import { Assistant } from "./components/Assistant";
 import { Mail } from "./components/Mail";
 import { Inbox } from "./components/Inbox";
@@ -46,8 +46,8 @@ export function App() {
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [mailOpen,setMailOpen]=useState(false);
   const [home,setHome]=useState(!!window.desk?.assistant);
-  const [context,transfer]=useState<{ids?:string[];text?:string;mail?:boolean;question?:string;journal?:string;files?:File[]}>();
-  const askAbout=(data:NonNullable<typeof context>)=>{transfer(data);setAssistantOpen(true)};
+  const [context,transfer]=useState<{ids?:string[];text?:string;mail?:boolean;settings?:boolean;journal?:string}>();
+  const askAbout=(data:NonNullable<typeof context>)=>{transfer(data);if(data.ids)setHome(true);else setAssistantOpen(true)};
   const [work,setWork]=useState<Start|null>(null);
   const schedule=useSchedule();
   const openWork=(code:string)=>{setAssistantOpen(false);setTrial(null);setWork({code})};
@@ -569,7 +569,7 @@ export function App() {
         if(text){e.preventDefault();askAbout({text:text.slice(0,12000)})}
       }}>
       {mailOpen&&<Mail close={()=>setMailOpen(false)} ask={text=>askAbout({text,mail:true})}/>}
-      {window.desk?.assistant && <Assistant open={assistantOpen} context={context} close={() => setAssistantOpen(false)} resource={detailQuery.data} openSource={openSource} openWork={openWork} draftWork={(kind,body)=>{setAssistantOpen(false);setWork({kind,seed:{body}})}} openTrial={id=>{setAssistantOpen(false);setTrial({id})}} />}
+      {window.desk?.assistant && <Assistant open={assistantOpen||home} inline={home&&!assistantOpen} schedule={schedule} go={code=>code.startsWith("T-")?setTrial({id:Number(code.slice(2))}):openWork(code)} context={context} close={() => setAssistantOpen(false)} resource={detailQuery.data} openSource={openSource} openWork={openWork} draftWork={(kind,body)=>{setAssistantOpen(false);setWork({kind,seed:{body}})}} openTrial={id=>{setAssistantOpen(false);setTrial({id})}} />}
       {work&&<Work start={work} close={()=>setWork(null)} trial={s=>{setWork(null);setTrial(s)}} source={id=>{setWork(null);openSource(id)}}/>}
       {trial && <Trials start={trial} close={()=>setTrial(null)} openWork={openWork} linked={schedule.book.data?.items??[]} network={id=>{setTrial(null);setNetwork(id)}}/>}
       {network!==null && <Network initial={network} close={()=>setNetwork(null)} openSource={openSource} startTrial={seed=>{setNetwork(null);setTrial({seed})}} openTrial={id=>{setNetwork(null);setTrial({id})}} visits={(customer,create)=>{setNetwork(null);setWork(create?{kind:'V',seed:{customer}}:{customer})}}/>}
@@ -580,7 +580,6 @@ export function App() {
         dueCount={schedule.count}
         onTrials={window.desk?.assistant ? ()=>setTrial({}) : undefined}
         onNetwork={window.desk?.assistant ? ()=>setNetwork("") : undefined}
-        onAssistant={window.desk?.assistant ? () => setAssistantOpen(true) : undefined}
         view={workspace.view}
         facets={facets}
         libraryPath={infoQuery.data?.path ?? null}
@@ -591,7 +590,7 @@ export function App() {
         onRebuildIndex={() => void rebuildIndex()}
       />
 
-      {home?<Home schedule={schedule} ask={askAbout} inbox={()=>selectView({kind:"inbox"})} go={code=>code.startsWith("T-")?setTrial({id:Number(code.slice(2))}):openWork(code)}/>:<div className="stage">
+      {!home&&<div className="stage">
         <Toolbar
           title={title}
           total={listQuery.data?.total ?? 0}
@@ -606,7 +605,7 @@ export function App() {
         />
 
         {workspace.view.kind==="inbox" && window.desk?.inbox && !assistantOpen &&
-          <Inbox detail={detailQuery.data} settings={()=>setAssistantOpen(true)} selected={id=>{
+          <Inbox detail={detailQuery.data} settings={()=>askAbout({settings:true})} selected={id=>{
             void queryClient.invalidateQueries({ queryKey: ["index-status"] });
             setSearchInput("");setSearch("");
             setWorkspace(current=>({...current,selectedId:id,detailOpen:true,search:"",kinds:[]}));

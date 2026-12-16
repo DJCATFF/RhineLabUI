@@ -1,6 +1,6 @@
 {
   "name": "rhine-desk",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Rhine Lab 本地资源管理工作台（桌面宿主）",
   "main": "dist/main.js",

@@ -20,7 +20,7 @@ interface SidebarProps {
   dueCount:number;
   onTrials?: () => void;
   onNetwork?: () => void;
-  onAssistant?: () => void;
+
   view: NavView;
   facets: Facets | undefined;
   libraryPath: string | null;
@@ -61,7 +61,7 @@ export function Sidebar({
   onWork,dueCount,
   onTrials,
   onNetwork,
-  onAssistant,
+
   view,
   facets,
   libraryPath,
@@ -92,37 +92,37 @@ export function Sidebar({
       </div>
 
       <nav className="nav-scroll">
-        {onHome&&<NavRow active={!!home} icon={<span>◈</span>} label="工作台" onClick={onHome}/>}
+        {onHome&&<NavRow active={!!home} icon={<span>◈</span>} label="FAE 助手" onClick={onHome}/>}
+        <div id="chat-rail" hidden={!home}/>
         {onMail&&<NavRow active={false} icon={<IconInbox />} label="工作邮箱" onClick={onMail}/>}
         {onWork && <NavRow active={false} icon={<IconClock />} label="FAE 工作记录" count={dueCount} onClick={onWork}/>}
         {onTrials && <NavRow active={false} icon={<IconClock />} label="工程项目与试验" onClick={onTrials} />}
         {onNetwork && <NavRow active={false} icon={<IconCollection />} label="工程知识网络" onClick={onNetwork} />}
-        {onAssistant && <NavRow active={false} icon={<span>✦</span>} label="FAE 助手" onClick={onAssistant} />}
         <div className="nav-group">
           <p className="nav-group-title">资料库</p>
           <NavRow
-            active={view.kind === "all"}
+            active={!home&&view.kind === "all"}
             icon={<IconCollection />}
             label="全部资源"
             count={facets?.all}
             onClick={() => onSelect({ kind: "all" })}
           />
           <NavRow
-            active={view.kind === "inbox"}
+            active={!home&&view.kind === "inbox"}
             icon={<IconInbox />}
             label="智能收件箱"
             count={facets?.inbox}
             onClick={() => onSelect({ kind: "inbox" })}
           />
           <NavRow
-            active={view.kind === "recent"}
+            active={!home&&view.kind === "recent"}
             icon={<IconClock />}
             label="最近阅读"
             count={facets?.recent}
             onClick={() => onSelect({ kind: "recent" })}
           />
           <NavRow
-            active={view.kind === "favorite"}
+            active={!home&&view.kind === "favorite"}
             icon={<IconStar />}
             label="收藏"
             count={facets?.favorite}
@@ -141,7 +141,7 @@ export function Sidebar({
             <NavRow
               key={item.id}
               indent
-              active={view.kind === "collection" && view.id === item.id}
+              active={!home&&view.kind === "collection" && view.id === item.id}
               icon={<IconFolderOpen size={14} />}
               label={item.name}
               count={item.n}
@@ -175,7 +175,7 @@ export function Sidebar({
               <NavRow
                 key={item.id}
                 indent
-                active={view.kind === "tag" && view.id === item.id}
+                active={!home&&view.kind === "tag" && view.id === item.id}
                 icon={<IconTag size={14} />}
                 label={item.name}
                 count={item.n}
@@ -192,7 +192,7 @@ export function Sidebar({
               <NavRow
                 key={item.id}
                 indent
-                active={view.kind === "source" && view.id === item.id}
+                active={!home&&view.kind === "source" && view.id === item.id}
                 icon={<IconSource size={14} />}
                 label={item.label}
                 count={item.n}
@@ -205,7 +205,7 @@ export function Sidebar({
 
       <div className="nav-footer">
         <NavRow
-          active={view.kind === "trash"}
+          active={!home&&view.kind === "trash"}
           icon={<IconTrash />}
           label="回收站"
           count={facets?.trash}

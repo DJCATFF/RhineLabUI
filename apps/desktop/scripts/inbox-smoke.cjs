@@ -101,16 +101,25 @@ const server = require('node:http').createServer(async (req, res) => {
       p.setDefaultTimeout(12000);
       const click = (text) => p.getByText(text, { exact: true }).first().click();
       await p.locator('.apex-home').waitFor();
-      if (i===2) {
+      if (i === 2) {
         const home = p.getByLabel('向主助手提问');
         await home.fill('甲客户反馈温升偏高。以后对比要测漏电流。');
         await home.press('Enter');
-        const desk = p.locator('dialog.fae');
+        const desk = p.locator('main.fae');
         const box = desk.locator('.compose textarea');
         await box.waitFor();
-        assert.match(await box.inputValue(), /甲客户/);
-        await box.press('Enter');
+        assert.equal(await p.locator('dialog.fae').count(), 0);
         await desk.getByText(/已整理 2 条记忆/).waitFor();
+        assert.equal(await box.inputValue(), '');
+        assert.equal(await desk.locator('article.user').count(), 1);
+        assert.ok(
+          (await desk.locator('.chat-log').boundingBox()).height >
+            (await desk.boundingBox()).height * 0.68,
+        );
+        if (process.env.DESK_SHOTS) {
+          await p.waitForTimeout(650);
+          await p.screenshot({ path: 'apps/desktop/release/conversation.png', scale: 'css' });
+        }
         await desk.getByText('撤销', { exact: true }).click();
         await desk.getByText('恢复', { exact: true }).click();
         await desk.getByText(/已整理 2 条记忆/).click();
@@ -119,7 +128,7 @@ const server = require('node:http').createServer(async (req, res) => {
         await desk.getByText('以后对比要测漏电流', { exact: true }).waitFor();
         await desk.getByText('对话存档', { exact: true }).click();
         await desk.locator('input[type=search]').fill('模拟口述开始');
-        await desk.locator('.journal summary').filter({hasText:'模拟口述开始'}).waitFor();
+        await desk.locator('.journal summary').filter({ hasText: '模拟口述开始' }).waitFor();
         await p.keyboard.press('Escape');
         continue;
       }
@@ -127,6 +136,7 @@ const server = require('node:http').createServer(async (req, res) => {
       if (!i) {
         await click('设置接口');
         const d = p.locator('dialog.fae');
+        await d.getByText('连接 AI 服务').waitFor();
         await d
           .locator('input')
           .nth(0)
@@ -199,7 +209,7 @@ const server = require('node:http').createServer(async (req, res) => {
       if (i) {
         await p.keyboard.press('Escape');
         await click('FAE 助手');
-        const d = p.locator('dialog.fae');
+        const d = p.locator('.fae');
         await d.locator('footer textarea').last().fill('示例电源 470uF/450V 做过哪些试验？');
         const send = d.getByText('引用 1 份资料并发送', { exact: true });
         await send.waitFor();
@@ -290,7 +300,10 @@ const server = require('node:http').createServer(async (req, res) => {
         const saved = await p.evaluate(() => window.desk.assistant('work', { action: 'list' }));
         assert.equal(saved.items.length, 3);
         await p.locator('.sidebar').getByText('FAE 助手').click();
-        await d.getByText('新对话', { exact: true }).click();
+        await p
+          .locator('#chat-rail')
+          .getByText(/新对话/)
+          .click();
         const compose = d.locator('.compose textarea');
         const client = await p.context().newCDPSession(p);
         const box = await compose.boundingBox();
@@ -305,7 +318,7 @@ const server = require('node:http').createServer(async (req, res) => {
         await d.locator('.file-preview').getByText('取消').click();
         assert.equal(calls.length, before);
         const area = await d.locator('.chat-log').boundingBox();
-        assert.ok(area.height > (await d.boundingBox()).height * 0.68);
+        assert.ok(area.height > 90);
         const note = d.locator('.trial-note');
         for (const value of ['开始', '补充', '再次更新']) {
           await compose.fill('模拟口述' + value);
@@ -331,12 +344,18 @@ const server = require('node:http').createServer(async (req, res) => {
         assert.equal(revisions.length, 2);
         assert.equal(revisions[0].project, '');
         assert.equal(revisions[0].started, '');
-        await d.getByText('新对话', { exact: true }).click();
-        await d.getByText('历史', { exact: true }).click();
+        await p
+          .locator('#chat-rail')
+          .getByText(/新对话/)
+          .click();
+        await p.locator('#chat-rail').getByText('历史对话').click();
         await d.getByText(/模拟口述开始 · 3 轮/).click();
         await d.getByText(/已保存 · T-002/).waitFor();
         for (const kind of ['V', 'F', 'B']) {
-          await d.getByText('新对话', { exact: true }).click();
+          await p
+            .locator('#chat-rail')
+            .getByText(/新对话/)
+            .click();
           await compose.fill('模拟记录' + kind);
           await compose.press('Enter');
           await note.getByText('确认保存').click();
@@ -347,12 +366,16 @@ const server = require('node:http').createServer(async (req, res) => {
         const follow = records.items.find((r) => r.data.title === '寄样');
         assert.equal(follow.data.due, '');
         assert.equal(records.items.find((r) => r.code === follow.data.visit).data.body, '讨论样品');
-        await d.getByText('新对话', { exact: true }).click();
+        await p
+          .locator('#chat-rail')
+          .getByText(/新对话/)
+          .click();
         await p.keyboard.press('Escape');
         await p.locator('.sidebar').getByText('工作邮箱', { exact: true }).click();
         const mail = p.locator('dialog.mail');
         await mail.getByText('连接并保存').waitFor();
         await p.keyboard.press('Escape');
+        await click('全部资源');
         const docs = p.locator('.list .row');
         await docs.first().click();
         await docs.nth(2).click({ modifiers: ['Shift'] });
@@ -371,7 +394,10 @@ const server = require('node:http').createServer(async (req, res) => {
         await d.locator('.citation').waitFor();
         const payload = JSON.parse(calls.at(-1).messages.at(-1).content);
         assert.deepEqual(payload.工程资料.map((s) => s.编号).sort(), ['D-001', 'D-003']);
-        await d.getByText('新对话', { exact: true }).click();
+        await p
+          .locator('#chat-rail')
+          .getByText(/新对话/)
+          .click();
         await p.keyboard.press('Escape');
         // Mock only the IMAP transport in the isolated Electron process.
         await app.evaluate(({ app }) => {

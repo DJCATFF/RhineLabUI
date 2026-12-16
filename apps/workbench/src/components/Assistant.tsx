@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Brief, Clock, Emblem, Rolling, type BriefProps } from './Home';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { combine, type TrialNote } from './chat-trial';
 import { ChatTrial } from './ChatTrial';
 import { Journal, journal, type Entry } from './Journal';
@@ -35,6 +37,9 @@ const templates = {
 export function Assistant({
   context,
   open,
+  inline,
+  schedule,
+  go,
   close,
   resource,
   openSource,
@@ -43,13 +48,15 @@ export function Assistant({
   draftWork,
 }: {
   open: boolean;
+  inline: boolean;
+  schedule: BriefProps['schedule'];
+  go: BriefProps['go'];
   context?: {
     ids?: string[];
     text?: string;
     mail?: boolean;
-    question?: string;
+    settings?: boolean;
     journal?: string;
-    files?: File[];
   };
   close: () => void;
   resource?: ResourceDetail | null;
@@ -58,7 +65,11 @@ export function Assistant({
   openWork: (code: string) => void;
   draftWork: (kind: 'B' | 'V' | 'F', body: string) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLElement | null>(null);
+  const [pending, setPending] = useState('');
+  const [rail, setRail] = useState<HTMLElement | null>(null);
+  useEffect(() => setRail(document.getElementById('chat-rail')), []);
+  const modal = open && !inline;
   const client = useQueryClient();
   const [record, recording] = useState(localStorage.getItem('apex-log') !== 'off');
   const [topic, setTopic] = useState('');
@@ -187,6 +198,7 @@ export function Assistant({
     fail('');
   };
   async function run(action: string, input?: unknown, sources?: Source[]) {
+    if (action === 'ask') setPending(prompt);
     wait(true);
     fail('');
     try {
@@ -248,13 +260,7 @@ export function Assistant({
             reset();
             store([]);
           }
-          show(
-            action === 'state' && context?.journal !== undefined
-              ? '整理'
-              : next.base
-                ? '对话'
-                : '接口设置',
-          );
+          if (action !== 'state') show(next.base ? '对话' : '接口设置');
         } else {
           if (action === 'remember' && candidate) {
             dismiss(candidate);
@@ -269,18 +275,19 @@ export function Assistant({
     } catch (e) {
       fail(String(e).split('Error: ').pop()!);
     } finally {
+      setPending('');
       wait(false);
     }
   }
   useEffect(() => {
     if (open) {
-      dialog.current?.showModal();
+      if (dialog.current instanceof HTMLDialogElement) dialog.current.showModal();
       if (!state.base && !busy) void run('state');
     } else {
-      dialog.current?.close();
+      if (dialog.current instanceof HTMLDialogElement) dialog.current.close();
       token('');
     }
-  }, [open]);
+  }, [open, modal]);
   useEffect(() => {
     if (!context) return;
     if (busy) {
@@ -292,14 +299,11 @@ export function Assistant({
       show('整理');
       return;
     }
-    if (state.base) show('对话');
-    if (context.question || context.files) {
-      if (context.question)
-        ask((value) => [value, context.question].filter(Boolean).join('\n').slice(0, 6000));
-      if (context.files) drop((old) => [...old, ...context.files!]);
+    show('对话');
+    if (context.settings) {
+      show('接口设置');
       return;
     }
-    fail('');
     if (context.mail && context.text) {
       if (
         (prompt || excerpt || files.length || manual.length) &&
@@ -347,19 +351,25 @@ export function Assistant({
           last.getBoundingClientRect().top - log.getBoundingClientRect().top - 16,
         );
     }
-  }, [turns.length, tab, open]);
+  }, [turns.length, tab, open, pending, modal]);
   useEffect(() => {
-    if (open && tab === '对话' && !busy)
+    if (open && tab === '对话' && !busy && !document.querySelector('dialog[open]:not(.fae)'))
       dialog.current
         ?.querySelector<HTMLTextAreaElement>('.compose textarea')
         ?.focus({ preventScroll: true });
-  }, [busy, open, tab]);
+  }, [busy, open, tab, modal, context]);
   const history = turns
     .slice(-6)
     .map((t) => ({ role: t.role, content: t.content.slice(0, 12000) }));
   function send(sources?: Source[]) {
-    if (busy || incoming || !prompt.trim() || !state.base) return;
+    if (busy || incoming || !prompt.trim()) return;
+    if (!state.base) {
+      show('接口设置');
+      return;
+    }
     if (manual.length) sources = manual;
+    if (inline && !turns.length && composer.current)
+      startTop.current = composer.current.getBoundingClientRect().top;
     void run(
       'ask',
       {
@@ -382,10 +392,44 @@ export function Assistant({
     resource?.extracted && !resource.deletedAt
       ? (resource.title + '\n' + resource.extracted.slice(0, 12000)).slice(0, 13000)
       : '';
+  const Surface = modal ? 'dialog' : 'main';
+  const empty = tab === '对话' && !turns.length && !pending;
+  const composer = useRef<HTMLElement>(null);
+  const startTop = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = composer.current;
+    if (
+      el &&
+      pending &&
+      startTop.current !== null &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      const dy = startTop.current - el.getBoundingClientRect().top;
+      el.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'translateY(0)' }], {
+        duration: 310,
+        easing: 'cubic-bezier(.2,.75,.2,1)',
+      });
+    }
+    startTop.current = null;
+  }, [pending]);
+  const newChat = (
+    <button disabled={busy || incoming} onClick={() => switchSession()}>
+      ＋　新对话
+    </button>
+  );
+  if (!open) return null;
   return (
-    <dialog
-      className="fae"
-      ref={dialog}
+    <Surface
+      hidden={!open}
+      className={
+        'fae ' +
+        (modal ? '' : 'apex-home') +
+        (empty ? ' welcome' : '') +
+        (tab === '对话' ? ' chatting' : '')
+      }
+      ref={(el) => {
+        dialog.current = el;
+      }}
       aria-label="FAE 助手"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
@@ -397,32 +441,62 @@ export function Assistant({
       }}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        if (modal) close();
       }}
     >
+      {inline &&
+        rail &&
+        createPortal(
+          <>
+            {newChat}
+            {(!empty || turns.length > 0) && (
+              <button disabled={busy} onClick={() => show('对话')} aria-pressed={tab === '对话'}>
+                {turns[0]?.content.slice(0, 36) || '当前对话'}
+              </button>
+            )}
+            {sessions.slice(0, 5).map((s, i) => (
+              <button
+                key={i}
+                disabled={busy || incoming}
+                title={s[0].content}
+                onClick={() => switchSession(i)}
+              >
+                {s[0].content}
+              </button>
+            ))}
+            <button disabled={busy} onClick={() => show('历史')}>
+              历史对话
+            </button>
+          </>,
+          rail,
+        )}
       <header>
         <strong title={state.base}>
-          ✦　FAE 助手 <small>{state.model}</small>
+          <i /> <Rolling text={tab === '对话' ? (pending ? 'THINKING' : 'APEX') : tab} />{' '}
+          <small>{state.model}</small>
         </strong>
-        <button disabled={busy || incoming} onClick={() => switchSession()}>
-          新对话
-        </button>
-        {['对话', '整理', '历史', '长期记忆', '接口设置'].map((t) => (
-          <button
-            key={t}
-            disabled={busy}
-            aria-pressed={t === tab}
-            onClick={() => {
-              show(t);
-              fail('');
-            }}
-          >
-            {t}
+        {!modal && <Clock />}
+        {modal && newChat}
+        {['对话', '整理', '历史', '长期记忆', '接口设置']
+          .filter((t) => modal || (t !== '历史' && (tab !== '对话' || t !== '对话')))
+          .map((t) => (
+            <button
+              key={t}
+              disabled={busy}
+              aria-pressed={t === tab}
+              onClick={() => {
+                show(t);
+                fail('');
+              }}
+            >
+              {t}
+            </button>
+          ))}
+        {modal && (
+          <button aria-label="关闭助手" onClick={close}>
+            ×
           </button>
-        ))}
-        <button aria-label="关闭助手" onClick={close}>
-          ×
-        </button>
+        )}
       </header>
       {error && <p role="alert">{error}</p>}
       {tab === '整理' ? (
@@ -572,10 +646,10 @@ export function Assistant({
       ) : (
         <>
           <section className="chat-log" aria-live="polite">
-            {!turns.length && (
+            {empty && (
               <>
+                <Emblem />
                 <h2>今天有什么进展？</h2>
-                <p>直接说拜访、试验或待办，我来整理。也可以拖入文件，或选中资料后右键添加。</p>
               </>
             )}
             {turns.map((t, i) => (
@@ -704,9 +778,16 @@ export function Assistant({
                 </details>
               </article>
             ))}
-            {busy && <p>处理中…</p>}
+            {pending && (
+              <>
+                <article className="user">
+                  <p>{pending}</p>
+                </article>
+                <p className="thinking">正在思考…</p>
+              </>
+            )}
           </section>
-          <footer>
+          <footer key="composer" ref={composer}>
             <label
               className="log-toggle"
               title="保存本轮提问和回复，自动整理多条记忆。关闭后不再存档，当前对话仍有上下文。"
@@ -888,7 +969,8 @@ export function Assistant({
               <textarea
                 disabled={busy}
                 rows={2}
-                value={prompt}
+                aria-label="向主助手提问"
+                value={pending ? '' : prompt}
                 onKeyDown={(e) => {
                   if (
                     e.key === 'Enter' &&
@@ -906,15 +988,17 @@ export function Assistant({
               />
               <button
                 className="send"
-                disabled={busy || incoming || !state.base || !prompt.trim()}
-                onClick={() => send()}
+                disabled={busy || incoming || (!!state.base && !prompt.trim())}
+                onClick={() => (state.base ? send() : show('接口设置'))}
                 title={'发送至 ' + state.base}
               >
-                {manual.length
-                  ? '发送 · ' + manual.length + ' 份'
-                  : excerpt
-                    ? '发送含摘录'
-                    : '发送'}
+                {!state.base
+                  ? '设置接口'
+                  : manual.length
+                    ? '发送 · ' + manual.length + ' 份'
+                    : excerpt
+                      ? '发送含摘录'
+                      : '发送'}
               </button>
             </div>
             {query &&
@@ -953,8 +1037,18 @@ export function Assistant({
               </button>
             )}
           </footer>
+          {inline && empty && (
+            <Brief
+              schedule={schedule}
+              go={go}
+              topic={(value) => {
+                setTopic(value);
+                show('整理');
+              }}
+            />
+          )}
         </>
       )}
-    </dialog>
+    </Surface>
   );
 }

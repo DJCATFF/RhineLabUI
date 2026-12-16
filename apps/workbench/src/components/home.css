@@ -11,95 +11,252 @@
 .app .sidebar .nav-row.is-active :is(.nav-icon, .nav-count) {
   color: inherit;
 }
-.app.is-home .nav-group .nav-row.is-active {
-  box-shadow: none;
-  background: none;
-  color: var(--text);
+
+.app .sidebar {
+  order: -1;
 }
-.apex-home {
-  overflow: auto;
+.app .fae input {
+  accent-color: #292923;
+}
+.app .apex-home header small {
+  max-width: 16vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#chat-rail {
+  grid-template-columns: minmax(0, 1fr);
+}
+#chat-rail:not([hidden]) {
+  display: grid;
+  gap: 3px;
+  padding: 6px 0 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 10px;
+}
+#chat-rail button {
+  display: block;
+  text-align: left;
+  padding: 7px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+#chat-rail button:first-child {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+#chat-rail button:hover,
+#chat-rail button[aria-pressed='true'] {
+  background: #efeee8;
+  color: var(--text-strong);
+}
+main.fae.apex-home:not([hidden]) {
+  --column: min(800px, 92%);
   display: flex;
   flex-direction: column;
-  padding: 30px 5%;
-  color: #24241f;
-  background: radial-gradient(ellipse at 48% 36%, #fffefa 0%, #f2f1eb 73%, #e7e6df);
-  gap: 32px;
-}
-.apex-home :is(header, footer) {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  letter-spacing: 0.12em;
-  font: 12px var(--font-mono);
-  color: #55554f;
+  overflow: auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: radial-gradient(ellipse at 48% 36%, #fffefa 0%, #f3f2ed 75%, #eae9e3);
+  color: #24241f;
+  font-size: 15px;
 }
-.apex-home header:before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #db7835;
-}
-.apex-home header span {
-  margin-right: auto;
-}
-.apex-home footer {
-  border-top: 1px solid #b7b6ad;
-  padding-top: 12px;
+main.fae.apex-home > header {
+  align-self: stretch;
+  margin: 0 4%;
+  padding: 15px 0;
+  border-bottom: 1px solid #cbc9be;
   position: relative;
 }
-.apex-home footer:before {
+.apex-home header:after {
   content: '';
   position: absolute;
-  top: -8px;
-  height: 7px;
-  width: 120px;
-  background: repeating-linear-gradient(90deg, #88877f 0 1px, transparent 1px 8px);
+  bottom: -1px;
+  width: 112px;
+  height: 6px;
+  background: repeating-linear-gradient(90deg, #97958b 0 1px, transparent 1px 8px);
 }
-.apex-center {
-  margin: auto;
-  width: min(100%, 760px);
+.apex-home header strong {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 500;
+  letter-spacing: 0.075em;
+}
+.apex-home header i {
+  width: 7px;
+  height: 7px;
+  background: #d77935;
+  border-radius: 50%;
+}
+.apex-home header time {
+  margin-right: 14px;
+  font: 14px var(--font-mono);
+}
+.apex-home > section {
+  width: var(--column);
+  padding: 24px 0;
+}
+.apex-home > section.chat-log {
+  width: 100%;
+  padding: 32px max(4%, (100% - 800px)/2);
+  min-height: 100px;
+}
+.apex-home.welcome > section.chat-log {
+  flex: none;
+  overflow: visible;
+  margin-top: auto;
+  text-align: center;
+  padding: 32px 0 24px;
 }
 .apex-emblem {
-  width: 82px;
-  margin: auto;
+  width: 88px;
+  display: block;
+  margin: 0 auto 24px;
 }
-.apex-home h1 {
-  text-align: center;
-  font-weight: 400;
-  font-size: clamp(26px, 3vw, 40px);
-  margin: 22px 0 30px;
+.fae.welcome h2 {
+  font-size: clamp(26px, 2.6vw, 40px);
   letter-spacing: 0.06em;
+  font-weight: 400;
+  text-align: center;
 }
-.apex-compose {
-  background: #ffffffb3;
-  border: 1px solid #bfbeb6;
-  box-shadow: 0 12px 36px #302e2510;
-  padding: 16px;
-  border-radius: 5px;
+.fae.welcome:not(.apex-home) .apex-emblem {
+  margin-top: 38px;
 }
-.apex-compose:focus-within {
-  border-color: #716e65;
+.app .apex-home > footer {
+  flex: none;
+  width: var(--column);
+  max-height: 54%;
+  padding: 12px 16px;
+  border: 1px solid #bfbbb0;
+  border-radius: 12px;
+  margin-bottom: 26px;
+  background: #ffffffda;
+  box-shadow: 0 12px 32px #3834200a;
 }
-.apex-compose textarea {
-  background: transparent;
-  resize: vertical;
-  width: 100%;
-  min-height: 76px;
+.app .apex-home > footer:focus-within {
+  border-color: #88857a;
+}
+.app .apex-home .compose textarea {
+  field-sizing: content;
+  resize: none;
+  min-height: 52px;
   font-size: 16px;
   outline: none;
   border: none;
+  margin: 0;
+  background: none;
+  padding: 10px 4px;
+  min-width: 0;
 }
-.apex-compose div {
-  display: flex;
-  justify-content: space-between;
+.app .apex-home .compose .send {
+  border-radius: 8px;
+  font-size: 14px;
+  padding: 9px 18px;
 }
-.apex-compose button:last-child {
-  background: #292922;
-  color: white;
-  padding: 10px 18px;
-  border-radius: 3px;
+.app .apex-home .compose .send:disabled {
+  opacity: 0.46;
+}
+.app .apex-home .chat-tools:not([open]) summary {
+  list-style: none;
+  width: fit-content;
+}
+.app .apex-home .chat-log article {
+  font-size: 16px;
+  margin-bottom: 24px;
+}
+.app .apex-home .message-actions:not([open]) {
+  opacity: 0;
+  transition: opacity 0.16s;
+}
+.app .apex-home article:is(:hover, :focus-within) .message-actions {
+  opacity: 1;
+}
+.app .apex-home .apex-brief {
+  width: var(--column);
+  margin: 10px 0 auto;
+  padding-bottom: 32px;
+}
+.app .apex-home .apex-brief p {
+  margin: 0;
+  font-size: 13px;
+}
+.app .apex-home .apex-brief button {
+  font-size: 14px;
+  text-align: left;
+  padding: 3px 0;
+}
+.app .apex-home .apex-brief h2 {
+  font-size: 15px;
+  text-align: left;
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .apex-home > header:after {
+    animation: scan 0.65s ease-out;
+    transform-origin: left;
+  }
+  .apex-home.welcome h2,
+  .apex-home.welcome footer,
+  .apex-brief > div,
+  .apex-home article,
+  .apex-home > section:not(.chat-log) {
+    animation: arrive 0.36s both;
+  }
+  .apex-home.welcome h2 {
+    animation-delay: 0.1s;
+  }
+  .apex-home.welcome footer {
+    animation-delay: 0.16s;
+  }
+  .apex-brief > div {
+    animation-delay: 0.24s;
+  }
+  .apex-brief > div + div {
+    animation-delay: 0.31s;
+  }
+  .apex-home .thinking {
+    animation: breath 1.3s ease-in-out infinite alternate;
+  }
+  .app .sidebar .nav-row {
+    transition:
+      background-color 0.16s,
+      transform 0.2s;
+  }
+  .app .sidebar .nav-row:hover {
+    transform: translateX(3px);
+  }
+}
+@keyframes scan {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+}
+@keyframes breath {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (max-width: 1050px) {
+  .apex-home header time {
+    display: none;
+  }
 }
 .apex-brief {
   display: grid;
@@ -107,7 +264,7 @@
   gap: 7%;
   margin: 42px 0 10px;
 }
-.apex-brief section {
+.apex-brief > div {
   min-width: 0;
   border-top: 1px solid #aaa99e;
 }
