@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { normalized } from './network';
+import { currentTrials } from './trials';
 
 const kinds = { customers: '客户', specs: '规格', experiments: '试验' };
 type Link = { kind: keyof typeof kinds; label: string; quote: string; review: string };
@@ -42,6 +43,8 @@ export function retrieve(db: DatabaseSync, prompt: string) {
   const ratings = query.match(units) ?? [];
   const codes = query.match(trials) ?? [];
   const numbers = [...query.matchAll(/\bd-(\d+)\b/g)].map((m) => Number(m[1]));
+  const trialIds = [...query.matchAll(/\bt-(\d+)\b/g)].map((m) => Number(m[1]));
+  const ledger = currentTrials(db);
   const candidates = new Map<string, Candidate>();
   function get(id: string, number: number) {
     let item = candidates.get(id);
@@ -89,7 +92,100 @@ export function retrieve(db: DatabaseSync, prompt: string) {
       if (!item.focus || link.kind !== 'customers') item.focus = link.quote;
     }
   }
+  for (const t of ledger) {
+    const customer = normalized('specs', t.customer).toLowerCase();
+    if (customer && query.includes(customer)) customers.add(customer);
+  }
   const scoped = customers.size > 0;
+  const stage = ['计划中', '进行中', '暂停', '已完成', '已终止'].find((s) => query.includes(s));
+  const overview =
+    /(?:有哪些|最近|目前|当前|汇总|全部|所有|进度|进展)/.test(query) &&
+    /试验|实验|项目/.test(query);
+  const trialsFound = ledger
+    .flatMap((t) => {
+      const direct = trialIds.includes(t.id);
+      const customer = normalized('specs', t.customer).toLowerCase();
+      const spec = normalized('specs', t.spec).toLowerCase();
+      const title = [t.project, t.name].join(' · ');
+      const text = normalized(
+        'specs',
+        [
+          title,
+          t.batch,
+          t.conditions,
+          t.defect,
+          t.materials,
+          t.target,
+          t.progress,
+          t.result,
+          t.next,
+          t.status,
+        ].join(' '),
+      ).toLowerCase();
+      const values = new Set(spec.match(units));
+      const ids = new Set(text.match(trials));
+      if (
+        !direct &&
+        (numbers.length ||
+          trialIds.length ||
+          (scoped && !customers.has(customer)) ||
+          !ratings.every((r) => values.has(r)) ||
+          (codes.length && !codes.some((c) => ids.has(c))))
+      )
+        return [];
+      const overdue =
+        t.due &&
+        !['已完成', '已终止'].includes(t.status) &&
+        new Date(t.due + 'T23:59:59.999') < new Date();
+      if (!direct && query.includes('逾期') && !overdue) return [];
+      if (!direct && stage && stage !== t.status) return [];
+      const score = direct
+        ? 200
+        : (overview || stage ? 1 : 0) +
+          (scoped ? 60 : 0) +
+          (ratings.length ? 30 : 0) +
+          (codes.length ? 45 : 0) +
+          (query.includes('逾期') && overdue ? 30 : 0) +
+          terms.filter((term) => text.includes(term) || spec.includes(term)).length * 4;
+      if (!score) return [];
+      const code = 'T-' + String(t.id).padStart(3, '0');
+      const excerpt = Object.entries({
+        客户: t.customer,
+        规格: t.spec,
+        批次: t.batch,
+        状态: t.status + (overdue ? '（已逾期）' : ''),
+        投入: t.started,
+        预计完成: t.due,
+        材料: t.materials,
+        条件: t.conditions,
+        缺陷: t.defect,
+        目标: t.target,
+        进展: t.progress,
+        实测结果: t.result,
+        后续: t.next,
+      })
+        .filter(([, value]) => value)
+        .map(
+          ([label, value]) =>
+            label + ' · ' + (value.length > 220 ? value.slice(0, 220) + '…' : value),
+        )
+        .join('\n');
+      return [
+        {
+          score,
+          source: {
+            id: code,
+            code,
+            title: title.slice(0, 240),
+            links: ['手工试验台账 · 第 ' + t.version + ' 版 · ' + t.updated],
+            excerpt,
+          },
+        },
+      ];
+    })
+    .sort((a, b) => b.score - a.score)
+    .map((t) => t.source);
+  if (trialIds.length && !numbers.length) return trialsFound.slice(0, 5);
   if (terms.length) {
     // Mirror the existing per-character Han index. Only title and body are quoted.
     const match = terms
@@ -159,5 +255,6 @@ export function retrieve(db: DatabaseSync, prompt: string) {
     });
     if (result.length === 5) break;
   }
-  return result;
+  const take = Math.min(trialsFound.length, Math.max(3, 5 - result.length));
+  return [...trialsFound.slice(0, take), ...result].slice(0, 5);
 }

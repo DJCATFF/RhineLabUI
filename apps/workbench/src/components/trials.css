@@ -1,0 +1,45 @@
+.trials section:first-child > input {
+  margin-top: 14px;
+}
+.trials .late,
+.trials [role='alert'] {
+  color: var(--danger);
+}
+.trials select {
+  display: block;
+  width: 100%;
+  background: white;
+  border: 1px solid var(--line-strong);
+  padding: 10px;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+}
+.trial-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.trial-fields label:last-child {
+  grid-column: 1/-1;
+}
+.trials dl div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.trials dt {
+  color: var(--text-muted);
+}
+.trials dd {
+  margin: 0;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.trials summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: var(--accent);
+}

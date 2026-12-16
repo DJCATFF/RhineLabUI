@@ -4,6 +4,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Assistant } from "./components/Assistant";
 import { Inbox } from "./components/Inbox";
 import { Network } from "./components/Network";
+import { Trials, type TrialStart } from "./components/Trials";
 import { Toolbar } from "./components/Toolbar";
 import { ResourceView } from "./components/ResourceView";
 import type { BatchAction } from "./components/ResourceView";
@@ -38,6 +39,7 @@ const PHASE_LABEL: Record<string, string> = {
 
 export function App() {
   const [network,setNetwork]=useState<string|null>(null);
+  const [trial,setTrial]=useState<TrialStart|null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const queryClient = useQueryClient();
   const hasLibrary = Boolean(window.desk?.library);
@@ -546,9 +548,11 @@ export function App() {
 
   return (
     <div className={`app${workspace.detailOpen ? " with-detail" : ""}`} onDragOver={e=>e.preventDefault()} onDrop={e=>e.preventDefault()}>
-      {window.desk?.assistant && <Assistant open={assistantOpen} close={() => setAssistantOpen(false)} resource={detailQuery.data} openSource={openSource} />}
-      {network!==null && <Network initial={network} close={()=>setNetwork(null)} openSource={openSource}/>}
+      {window.desk?.assistant && <Assistant open={assistantOpen} close={() => setAssistantOpen(false)} resource={detailQuery.data} openSource={openSource} openTrial={id=>{setAssistantOpen(false);setTrial({id})}} />}
+      {trial && <Trials start={trial} close={()=>setTrial(null)} network={id=>{setTrial(null);setNetwork(id)}}/>}
+      {network!==null && <Network initial={network} close={()=>setNetwork(null)} openSource={openSource} startTrial={seed=>{setNetwork(null);setTrial({seed})}} openTrial={id=>{setNetwork(null);setTrial({id})}}/>}
       <Sidebar
+        onTrials={window.desk?.assistant ? ()=>setTrial({}) : undefined}
         onNetwork={window.desk?.assistant ? ()=>setNetwork("") : undefined}
         onAssistant={window.desk?.assistant ? () => setAssistantOpen(true) : undefined}
         view={workspace.view}

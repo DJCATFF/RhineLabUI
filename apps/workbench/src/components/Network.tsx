@@ -39,10 +39,14 @@ export function Network({
   initial,
   close,
   openSource,
+  startTrial,
+  openTrial,
 }: {
   initial: string;
   close: () => void;
   openSource: (id: string) => void;
+  openTrial: (id: number) => void;
+  startTrial: (seed: { dossier: string; customer?: string; name?: string; spec?: string }) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, search] = useState(''),
@@ -62,6 +66,14 @@ export function Network({
     enabled: !!id,
   });
   const data = entry.data;
+  const trials = useQuery({
+    queryKey: ['trials'],
+    queryFn: () =>
+      window.desk!.assistant('trials', { action: 'list' }) as Promise<
+        { id: number; name: string; status: string; dossier: string }[]
+      >,
+    enabled: !!id,
+  });
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
@@ -161,6 +173,34 @@ export function Network({
             <>
               <small>{labels[data.kind]}档案</small>
               <h2>{data.label}</h2>
+              <button
+                className="btn"
+                disabled={busy || !data.sources.some((s) => s.review !== 'excluded')}
+                onClick={() => {
+                  if (leave())
+                    startTrial({
+                      dossier: id,
+                      [{ customers: 'customer', specs: 'spec', experiments: 'name' }[data.kind]]:
+                        data.label,
+                    });
+                }}
+              >
+                从此档案登记试验
+              </button>
+              {trials.data
+                ?.filter((t) => t.dossier === id)
+                .map((t) => (
+                  <div key={t.id}>
+                    <button
+                      className="open-source"
+                      onClick={() => {
+                        if (leave()) openTrial(t.id);
+                      }}
+                    >
+                      T-{String(t.id).padStart(3, '0')} · {t.name} · {t.status} ↗
+                    </button>
+                  </div>
+                ))}
               <textarea
                 aria-label="档案备注"
                 maxLength={4000}

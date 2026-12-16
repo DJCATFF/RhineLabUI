@@ -12,6 +12,7 @@ import {
 } from "./Icons";
 
 interface SidebarProps {
+  onTrials?: () => void;
   onNetwork?: () => void;
   onAssistant?: () => void;
   view: NavView;
@@ -49,6 +50,7 @@ function NavRow({
 }
 
 export function Sidebar({
+  onTrials,
   onNetwork,
   onAssistant,
   view,
@@ -81,6 +83,7 @@ export function Sidebar({
       </div>
 
       <nav className="nav-scroll">
+        {onTrials && <NavRow active={false} icon={<IconClock />} label="工程项目与试验" onClick={onTrials} />}
         {onNetwork && <NavRow active={false} icon={<IconCollection />} label="工程知识网络" onClick={onNetwork} />}
         {onAssistant && <NavRow active={false} icon={<span>✦</span>} label="FAE 助手" onClick={onAssistant} />}
         <div className="nav-group">

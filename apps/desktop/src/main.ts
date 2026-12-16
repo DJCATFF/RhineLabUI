@@ -8,6 +8,7 @@ import { safeStorage } from "electron";
 import { assistant } from "./assistant";
 import { inbox } from "./library/catalog";
 import { network } from "./library/network";
+import { trials } from "./library/trials";
 import { importFolder } from "./library/importer";
 import { importLegacyExport } from "./library/legacy";
 import { runLibraryRegression } from "./library/regress";
@@ -157,6 +158,7 @@ if (!app.requestSingleInstanceLock()) {
         throw Error("助手仅在内置桌面工作台可用");
       if(action==="inbox")return enqueue(input.files,input.retry,input.base,input.model);
       if(action==="network")return network(openLibrary(),input);
+      if(action==="trials")return trials(openLibrary(),input);
       if(action==="catalog")throw Error("仅允许收件箱提交");
       return handleAssistant(action, input);
     });

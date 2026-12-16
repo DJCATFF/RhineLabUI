@@ -29,11 +29,13 @@ export function Assistant({
   close,
   resource,
   openSource,
+  openTrial,
 }: {
   open: boolean;
   close: () => void;
   resource?: ResourceDetail | null;
   openSource: (id: string) => void;
+  openTrial: (id:number) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
     end = useRef<HTMLDivElement>(null);
@@ -73,6 +75,7 @@ export function Assistant({
   const rows = found?.query === query ? found.rows : [];
   const selected = rows.filter((s) => !excluded.includes(s.id));
   async function visit(s: Source) {
+    if(s.code.startsWith('T-'))return openTrial(Number(s.code.slice(2)));
     const current = await api.get(s.id).catch(() => null);
     if (!current || current.deletedAt) fail('来源已移除或无法打开，可展开本轮摘录核对。');
     else openSource(s.id);
@@ -330,7 +333,7 @@ export function Assistant({
               <article key={i}>
                 <small>{t.role === 'user' ? '我' : 'FAE 助手'}</small>
                 <p>
-                  {t.content.split(/(\[D-\d+\])/g).map((part, j) => {
+                  {t.content.split(/(\[[DT]-\d+\])/g).map((part, j) => {
                     const s = t.sources?.find((s) => part === '[' + s.code + ']');
                     return s ? (
                       <button

@@ -11,8 +11,13 @@ const server = require('node:http').createServer(async (req, res) => {
   for await (const data of req) body += data;
   calls.push(JSON.parse(body));
   if (JSON.parse(calls.at(-1).messages.at(-1).content).工程资料) {
+    const ledger = JSON.parse(calls.at(-1).messages.at(-1).content).工程资料[0].编号 === 'T-001';
     res.end(
-      JSON.stringify({ choices: [{ message: { content: '高温负荷 105℃ [D-001] [D-999]' } }] }),
+      JSON.stringify({
+        choices: [
+          { message: { content: ledger ? '正在跟踪 [T-001]' : '高温负荷 105℃ [D-001] [D-999]' } },
+        ],
+      }),
     );
     return;
   }
@@ -133,6 +138,31 @@ const server = require('node:http').createServer(async (req, res) => {
         await d.locator('.citation').click();
         await d.waitFor({ state: 'hidden' });
         await p.locator('.source-links button').filter({ hasText: '示例电源' }).waitFor();
+        await p.locator('.source-links button').filter({ hasText: '示例电源' }).click();
+        await click('从此档案登记试验');
+        const ledger = p.locator('dialog.trials');
+        const input = (label) => ledger.getByLabel(label, { exact: true });
+        assert.equal(await input('客户').inputValue(), '示例电源');
+        await input('项目名称').fill('样品验证');
+        await input('试验名称或编号').fill('EXP-05');
+        await input('产品规格').fill('450V 470uF');
+        await click('保存试验');
+        await click('更新进展');
+        await input('试验状态').selectOption('进行中');
+        await input('投入日期').fill('2026-10-01');
+        await input('最新进展').fill('正在跟踪');
+        await click('保存试验');
+        await ledger.locator('summary').nth(1).waitFor();
+        await p.keyboard.press('Escape');
+        await p.locator('.sidebar').getByText('FAE 助手').click();
+        await d.locator('footer textarea').last().fill('T-001 进度如何？');
+        await send.click();
+        await d.locator('.citation').filter({ hasText: 'T-001' }).click();
+        await ledger.locator('dd').getByText('正在跟踪', { exact: true }).first().waitFor();
+        await click('查看关联档案 ↗');
+        await panel.locator('h2').filter({ hasText: '示例电源' }).waitFor();
+        await panel.getByText(/T-001 · EXP-05/).click();
+        await ledger.locator('summary').nth(1).waitFor();
       }
     } catch (e) {
       console.log((await pText(app)).slice(0, 600));
