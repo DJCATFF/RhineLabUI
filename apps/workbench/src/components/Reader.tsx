@@ -37,7 +37,7 @@ export function Reader({ detail, startLocator, onClose, onReading, onOpenOrigina
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape"&&!document.querySelector('dialog[open]')) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

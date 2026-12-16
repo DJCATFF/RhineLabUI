@@ -10,6 +10,26 @@ const server = require('node:http').createServer(async (req, res) => {
   let body = '';
   for await (const data of req) body += data;
   calls.push(JSON.parse(body));
+  const prompt = JSON.parse(calls.at(-1).messages.at(-1).content).用户请求;
+  if (prompt.startsWith('模拟口述')) {
+    const data = prompt.endsWith('开始')
+      ? { name: '温升试验', spec: 'TEST 100uF 50V', conditions: '冷板', status: '进行中' }
+      : { continue: true, progress: prompt, conditions: '环境温度 40℃' };
+    res.end(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content:
+                '**已整理**\n\n|项目|数据|\n|---|---|\n|测试|$x^2$|\nAPEX_TRIAL: ' +
+                JSON.stringify(data),
+            },
+          },
+        ],
+      }),
+    );
+    return;
+  }
   if (JSON.parse(calls.at(-1).messages.at(-1).content).工程资料) {
     if (JSON.parse(calls.at(-1).messages.at(-1).content).工程资料[0].编号 === 'V-001') {
       res.end(JSON.stringify({ choices: [{ message: { content: '验证纹波 [V-001]' } }] }));
@@ -60,7 +80,7 @@ const server = require('node:http').createServer(async (req, res) => {
           .fill('http://127.0.0.1:' + server.address().port + '/v1');
         await d.locator('input').nth(1).fill('mock');
         await click('保存并进入对话');
-        await d.locator('summary').waitFor();
+        await d.locator('.chat-tools > summary').waitFor();
         await d.locator('[aria-label="关闭助手"]').click();
         await p.getByText('选择文件', { exact: true }).waitFor();
         const client = await p.context().newCDPSession(p);
@@ -210,15 +230,161 @@ const server = require('node:http').createServer(async (req, res) => {
         assert.equal(await field('来源资料编号').inputValue(), 'D-001');
         await p.keyboard.press('Escape');
         await p.locator('.sidebar').getByText('FAE 助手').click();
-        await d
-          .getByText(/转为工作草稿/)
-          .last()
-          .click();
+        await d.locator('article.assistant .message-actions summary').last().click();
         await d.getByText('宣导草稿', { exact: true }).last().click();
         assert.match(await field('宣导提纲与资料依据').inputValue(), /验证纹波/);
         await p.keyboard.press('Escape');
         const saved = await p.evaluate(() => window.desk.assistant('work', { action: 'list' }));
         assert.equal(saved.items.length, 3);
+        await p.locator('.sidebar').getByText('FAE 助手').click();
+        await d.getByText('新对话', { exact: true }).click();
+        const compose = d.locator('.compose textarea');
+        const client = await p.context().newCDPSession(p);
+        const box = await compose.boundingBox();
+        const before = calls.length;
+        for (const type of ['dragEnter', 'dragOver', 'drop'])
+          await client.send('Input.dispatchDragEvent', {
+            type,
+            x: box.x + 20,
+            y: box.y + 20,
+            data: { items: [], files: [file], dragOperationsMask: 1 },
+          });
+        await d.locator('.file-preview').getByText('取消').click();
+        assert.equal(calls.length, before);
+        const area = await d.locator('.chat-log').boundingBox();
+        assert.ok(area.height > (await d.boundingBox()).height * 0.68);
+        const note = d.locator('.trial-note');
+        for (const value of ['开始', '补充', '再次更新']) {
+          await compose.fill('模拟口述' + value);
+          await compose.press('Enter');
+          await d.locator('article.assistant').last().locator('table').waitFor();
+          await d
+            .locator('article.user')
+            .filter({ hasText: '模拟口述' + value })
+            .waitFor();
+          await note.locator('summary').waitFor();
+          assert.equal(await note.count(), 1);
+          if (value === '开始') continue;
+          await note.locator('summary').click();
+          assert.match(await note.getByLabel('条件').inputValue(), /冷板\n环境温度/);
+          if (value === '补充') {
+            await note.getByLabel('项目').fill('验证项目');
+            await note.getByLabel('投入日期').fill('2026-01-01');
+          }
+          await note.getByText(value === '补充' ? '确认保存' : '确认更新').click();
+          await d.getByText(/已保存 · T-002/).waitFor();
+        }
+        assert.equal(await d.locator('article.assistant strong').count(), 3);
+        assert.equal(await d.locator('article.assistant math').count(), 3);
+        const revisions = await p.evaluate(() =>
+          window.desk.assistant('trials', { action: 'history', id: 2 }),
+        );
+        assert.equal(revisions.length, 2);
+        assert.equal(revisions[0].project, '验证项目');
+        await d.getByText('新对话', { exact: true }).click();
+        await d.getByText('历史', { exact: true }).click();
+        await d.getByText(/模拟口述开始 · 3 轮/).click();
+        await d.getByText(/已保存 · T-002/).waitFor();
+        await d.getByText('新对话', { exact: true }).click();
+        await p.keyboard.press('Escape');
+        await p.locator('.sidebar').getByText('工作邮箱', { exact: true }).click();
+        const mail = p.locator('dialog.mail');
+        await mail.getByText('连接并保存').waitFor();
+        await p.keyboard.press('Escape');
+        const docs = p.locator('.list .row');
+        await docs.first().click();
+        await docs.nth(2).click({ modifiers: ['Shift'] });
+        assert.equal(await p.locator('.row.is-checked').count(), 3);
+        await docs.nth(1).click({ modifiers: ['Control'] });
+        await docs.nth(2).click({ button: 'right' });
+        const n = calls.length;
+        await p
+          .locator('.file-menu')
+          .getByText(/添加到对话中/)
+          .click();
+        await d.locator('.pinned').nth(1).waitFor();
+        assert.equal(calls.length, n);
+        await compose.fill('按来源对比两份文件');
+        await compose.press('Enter');
+        await d.locator('.citation').waitFor();
+        const payload = JSON.parse(calls.at(-1).messages.at(-1).content);
+        assert.deepEqual(payload.工程资料.map((s) => s.编号).sort(), ['D-001', 'D-003']);
+        await d.getByText('新对话', { exact: true }).click();
+        await p.keyboard.press('Escape');
+        // Mock only the IMAP transport in the isolated Electron process.
+        await app.evaluate(({ app }) => {
+          const req = process
+            .getBuiltinModule('module')
+            .createRequire(app.getAppPath() + '/package.json');
+          const { ImapFlow } = req('imapflow');
+          const source = Buffer.from(
+            [
+              'From: test@example.invalid',
+              'Subject: FAE sample',
+              'MIME-Version: 1.0',
+              'Content-Type: multipart/mixed; boundary=DEMO',
+              '',
+              '--DEMO',
+              'Content-Type: text/plain; charset=utf-8',
+              '',
+              '请提供报告。其余文字不发送。',
+              '--DEMO',
+              'Content-Type: text/plain',
+              'Content-Disposition: attachment; filename="mail-test.txt"',
+              '',
+              'sample attachment for the isolated test',
+              '--DEMO--',
+              '',
+            ].join('\r\n'),
+          );
+          Object.assign(ImapFlow.prototype, {
+            async connect() {},
+            async mailboxOpen() {
+              return { exists: 1, uidValidity: 42 };
+            },
+            async fetchAll() {
+              return [{ uid: 8, envelope: { subject: 'FAE sample' } }];
+            },
+            async fetchOne(id, q) {
+              return q.size ? { size: source.length } : { source };
+            },
+            close() {},
+          });
+        });
+        await p.locator('.sidebar').getByText('工作邮箱', { exact: true }).click();
+        await mail.getByLabel('IMAP 服务器').fill('imap.example.invalid');
+        await mail.getByLabel('邮箱账号').fill('sample@example.invalid');
+        await mail.getByLabel('客户端授权码').fill('mock');
+        await mail.getByText('连接并保存').click();
+        await mail.locator('.dossier-row').click();
+        await mail.locator('.mail-body').evaluate((el) => {
+          const range = new Range();
+          range.setStart(el.firstChild, 0);
+          range.setEnd(el.firstChild, 5);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+        });
+        await mail.getByText('分析选中文字').click();
+        await d.getByText('发送含摘录').click();
+        await d.locator('article.assistant').waitFor();
+        assert.equal(JSON.parse(calls.at(-1).messages.at(-1).content).文档摘录, '请提供报告');
+        assert.equal(calls.at(-1).messages.length, 2);
+        await p.keyboard.press('Escape');
+        await mail.locator('input[type=checkbox]').check();
+        await mail.getByText('保存并 AI 分类').click();
+        await mail.getByText(/已排队分析 1 份/).waitFor();
+        await p.waitForFunction(async () => {
+          const rows = await window.desk.library.list({ view: 'inbox', limit: 10 });
+          const item = rows.items.find((r) => r.title === 'mail-test');
+          if (!item) return false;
+          const doc = await window.desk.library.get(item.id);
+          return (
+            doc.mail?.subject === 'FAE sample' &&
+            doc.collections.some((c) => c.name === '邮件附件 · 试验报告')
+          );
+        });
       }
     } catch (e) {
       console.log((await pText(app)).slice(0, 600));

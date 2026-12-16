@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { combine, type TrialNote } from './chat-trial';
+import { ChatTrial } from './ChatTrial';
 import { memoryIndex } from '../memory-search';
 import { api } from '../api';
 import type { ResourceDetail } from '../types';
 import './assistant.css';
+const Reply = lazy(() => import('./Reply'));
 
 type Memory = { id: string; body: string; updated: string };
 type State = { base: string; model: string; hasKey: boolean; memories: Memory[] };
@@ -12,6 +15,7 @@ type Turn = {
   content: string;
   suggestions?: string[];
   sources?: Source[];
+  trial?: TrialNote;
 };
 function preview(s: Source) {
   return <p>{[...s.links, s.excerpt || '无可用正文'].join('\n')}</p>;
@@ -25,6 +29,7 @@ const templates = {
   文档归类: '建议归档类别和标签，提取主要内容、相关客户、规格、关键数据和待办。请注明资料依据。\n',
 };
 export function Assistant({
+  context,
   open,
   close,
   resource,
@@ -34,6 +39,7 @@ export function Assistant({
   draftWork,
 }: {
   open: boolean;
+  context?: { ids?: string[]; text?: string; mail?: boolean };
   close: () => void;
   resource?: ResourceDetail | null;
   openSource: (id: string) => void;
@@ -41,8 +47,7 @@ export function Assistant({
   openWork: (code: string) => void;
   draftWork: (kind: 'B' | 'V' | 'F', body: string) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null),
-    end = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
   const [state, set] = useState<State>({ base: '', model: '', hasKey: false, memories: [] });
   const [tab, show] = useState('对话'),
     [error, fail] = useState(''),
@@ -52,11 +57,50 @@ export function Assistant({
     [prompt, ask] = useState('');
   const [turns, chat] = useState<Turn[]>([]),
     [notes, pick] = useState<string[]>([]);
-  const [suggest, enableSuggestions] = useState(true);
+  const [suggest, enableSuggestions] = useState(false);
+  const [sessions, store] = useState<Turn[][]>([]);
+  const [files, drop] = useState<File[]>([]);
+  const [manual, pin] = useState<Source[]>([]);
+  const [incoming, receive] = useState(false);
+  const [notice, notify] = useState('');
+  const tools = useRef<HTMLDetailsElement>(null);
+  function switchSession(index = -1) {
+    const next = sessions[index] ?? [];
+    if (
+      (prompt || excerpt || files.length || manual.length) &&
+      !confirm('切换对话将清空未发送的输入和附件，继续？')
+    )
+      return;
+    store([...(turns.length ? [turns] : []), ...sessions.filter((_, i) => i !== index)]);
+    reset();
+    chat(next);
+    show('对话');
+  }
+  async function importFiles() {
+    wait(true);
+    fail('');
+    try {
+      const r = await window.desk!.inbox(files, undefined, state.base, state.model);
+      notify(
+        '收件箱已接收 ' +
+          r.ids.length +
+          ' 份，重复 ' +
+          r.duplicates +
+          ' 份，跳过 ' +
+          r.skipped +
+          ' 份。分析后可按关键词引用。',
+      );
+      drop([]);
+    } catch (e) {
+      fail(String(e).split('Error: ').pop()!);
+    } finally {
+      wait(false);
+    }
+  }
   const [candidate, selectCandidate] = useState('');
   const [found, setFound] = useState<{ query: string; rows: Source[]; failed?: boolean }>();
   const [excluded, exclude] = useState<string[]>([]);
-  const query = open && tab === '对话' ? prompt.trim() : '';
+  const query = open && tab === '对话' && !manual.length ? prompt.trim() : '';
   useEffect(() => {
     setFound(undefined);
     if (!query) return;
@@ -96,6 +140,9 @@ export function Assistant({
     [model, name] = useState(''),
     [key, token] = useState('');
   const reset = () => {
+    pin([]);
+    drop([]);
+    notify('');
     exclude([]);
     selectCandidate('');
     edit('');
@@ -115,17 +162,33 @@ export function Assistant({
         const reply =
           typeof result === 'string'
             ? { answer: result, suggestions: [] }
-            : (result as { answer: string; suggestions: string[] });
-        chat((prev) => [
-          ...prev,
-          { role: 'user', content: prompt },
-          {
-            role: 'assistant',
-            content: reply.answer,
-            sources,
-            suggestions: reply.suggestions.filter((q) => !state.memories.some((m) => m.body === q)),
-          },
-        ]);
+            : (result as {
+                answer: string;
+                suggestions: string[];
+                trial?: { fields: Record<string, string>; continuation: boolean };
+              });
+        chat((prev) => {
+          const last = prev[prev.length - 1]?.trial;
+          const trial = reply.trial ? combine(last, reply.trial) : undefined;
+          const merged = trial?.merged;
+          return [
+            ...prev.map((t, i) =>
+              merged && i === prev.length - 1 ? { ...t, trial: undefined } : t,
+            ),
+            { role: 'user', content: prompt },
+            {
+              role: 'assistant',
+              content: reply.answer,
+              trial,
+              sources,
+              suggestions: reply.suggestions.filter(
+                (q) => !state.memories.some((m) => m.body === q),
+              ),
+            },
+          ];
+        });
+        if (tools.current) tools.current.open = false;
+        pin([]);
         ask('');
         exclude([]);
         attach('');
@@ -137,7 +200,10 @@ export function Assistant({
           host(next.base);
           name(next.model);
           token('');
-          if (action !== 'state') reset();
+          if (action === 'disconnect' || (action === 'configure' && state.base)) {
+            reset();
+            store([]);
+          }
           show(next.base ? '对话' : '接口设置');
         } else {
           if (action === 'remember' && candidate) {
@@ -166,11 +232,90 @@ export function Assistant({
     }
   }, [open]);
   useEffect(() => {
-    if (open && tab === '对话') end.current?.scrollIntoView();
-  }, [turns, tab, open]);
+    if (!context) return;
+    if (busy) {
+      fail('上一项操作尚未完成，请稍后重新添加');
+      return;
+    }
+    if (state.base) show('对话');
+    fail('');
+    if (context.mail && context.text) {
+      if (
+        (prompt || excerpt || files.length || manual.length) &&
+        !confirm('邮件分析会开启独立对话，清空未发送的输入和附件。继续？')
+      )
+        return;
+      if (turns.length) store((prev) => [turns, ...prev]);
+      reset();
+      attach(context.text);
+      ask('请分析这段邮件，提炼需求、待办和期限。');
+      return;
+    }
+    if (context.text) {
+      if (excerpt && !confirm('替换当前待发送摘录？')) return;
+      attach(context.text);
+      if (!prompt) ask('请分析这段选文。');
+      return;
+    }
+    if (!context.ids) return;
+    let active = true;
+    receive(true);
+    const ids = [...new Set([...manual.map((s) => s.id), ...context.ids])];
+    window
+      .desk!.assistant('documents', { ids })
+      .then((result) => {
+        if (active) pin(result as Source[]);
+      })
+      .catch((e) => {
+        if (active) fail(String(e).split('Error: ').pop()!);
+      })
+      .finally(() => {
+        if (active) receive(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [context]);
+  useEffect(() => {
+    if (open && tab === '对话') {
+      const log = dialog.current?.querySelector('.chat-log');
+      const last = log?.querySelector('article:last-of-type');
+      if (log && last)
+        log.scrollTop += Math.min(
+          log.scrollHeight - log.clientHeight - log.scrollTop,
+          last.getBoundingClientRect().top - log.getBoundingClientRect().top - 16,
+        );
+    }
+  }, [turns.length, tab, open]);
+  useEffect(() => {
+    if (open && tab === '对话' && !busy)
+      dialog.current
+        ?.querySelector<HTMLTextAreaElement>('.compose textarea')
+        ?.focus({ preventScroll: true });
+  }, [busy, open, tab]);
   const history = turns
     .slice(-6)
     .map((t) => ({ role: t.role, content: t.content.slice(0, 12000) }));
+  function send(sources?: Source[]) {
+    if (busy || incoming || !prompt.trim() || !state.base) return;
+    if (manual.length) sources = manual;
+    void run(
+      'ask',
+      {
+        base: state.base,
+        model: state.model,
+        prompt,
+        suggest,
+        history,
+        notes,
+        excerpt,
+        sources,
+        chat: true,
+        manual: manual.length > 0,
+      },
+      sources,
+    );
+  }
   const ref =
     resource?.extracted && !resource.deletedAt
       ? (resource.title + '\n' + resource.extracted.slice(0, 12000)).slice(0, 13000)
@@ -180,14 +325,27 @@ export function Assistant({
       className="fae"
       ref={dialog}
       aria-label="FAE 助手"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (tab === '对话' && !busy && e.dataTransfer.files.length) {
+          drop(Array.from(e.dataTransfer.files));
+          notify('');
+        }
+      }}
       onCancel={(e) => {
         e.preventDefault();
         close();
       }}
     >
       <header>
-        <strong>✦　FAE 助手</strong>
-        {['对话', '长期记忆', '接口设置'].map((t) => (
+        <strong title={state.base}>
+          ✦　FAE 助手 <small>{state.model}</small>
+        </strong>
+        <button disabled={busy || incoming} onClick={() => switchSession()}>
+          新对话
+        </button>
+        {['对话', '历史', '长期记忆', '接口设置'].map((t) => (
           <button
             key={t}
             disabled={busy}
@@ -205,7 +363,22 @@ export function Assistant({
         </button>
       </header>
       {error && <p role="alert">{error}</p>}
-      {tab === '接口设置' ? (
+      {tab === '历史' ? (
+        <section>
+          <h2>本次运行的对话</h2>
+          <p>切换对话保留已发送的消息和试验草稿，退出应用或更换接口时清空。</p>
+          {turns.length > 0 && (
+            <button onClick={() => show('对话')}>当前 · {turns[0].content.slice(0, 42)}</button>
+          )}
+          {sessions.map((s, i) => (
+            <div key={i}>
+              <button onClick={() => switchSession(i)}>
+                {s[0].content.slice(0, 42)} · {s.length / 2} 轮
+              </button>
+            </div>
+          ))}
+        </section>
+      ) : tab === '接口设置' ? (
         <section>
           <h2>连接 AI 服务</h2>
           <p>
@@ -317,43 +490,37 @@ export function Assistant({
         </section>
       ) : (
         <>
-          <div className="target">
-            <span>
-              {state.model || '请先设置接口'}　{state.base}
-            </span>
-            <button disabled={busy} onClick={reset}>
-              新对话
-            </button>
-          </div>
-          <section aria-live="polite">
+          <section className="chat-log" aria-live="polite">
             {!turns.length && (
               <>
                 <h2>今天想整理什么？</h2>
-                <p>
-                  输入客户、规格或试验编号，自动检索本地档案和历史原文。选择引用发送后，当前服务会收到所选资料的标题、关联和摘录。对话仅在本次运行期间保留。
-                </p>
+                <p>直接说说今天的进展，或拖入文件。需要技术分析时，告诉我想算什么、比较什么。</p>
               </>
             )}
             {turns.map((t, i) => (
-              <article key={i}>
-                <small>{t.role === 'user' ? '我' : 'FAE 助手'}</small>
-                <p>
-                  {t.content.split(/(\[[DTVFB]-\d+\])/g).map((part, j) => {
-                    const s = t.sources?.find((s) => part === '[' + s.code + ']');
-                    return s ? (
-                      <button
-                        className="citation"
-                        key={j}
-                        title={s.title}
-                        onClick={() => void visit(s)}
-                      >
-                        {part}
-                      </button>
-                    ) : (
-                      part
-                    );
-                  })}
-                </p>
+              <article key={i} className={t.role}>
+                {t.role === 'user' ? (
+                  <p>{t.content}</p>
+                ) : (
+                  <Suspense fallback={<p>{t.content}</p>}>
+                    <Reply
+                      text={t.content}
+                      sources={t.sources ?? []}
+                      visit={(code) => void visit(t.sources!.find((s) => s.code === code)!)}
+                    />
+                  </Suspense>
+                )}
+                {t.trial && (
+                  <ChatTrial
+                    note={t.trial}
+                    open={openTrial}
+                    locked={busy}
+                    saving={wait}
+                    change={(trial) =>
+                      chat((old) => old.map((item, j) => (i === j ? { ...item, trial } : item)))
+                    }
+                  />
+                )}
                 {t.sources?.length ? (
                   <>
                     {!t.sources.some((s) => t.content.includes('[' + s.code + ']')) && (
@@ -372,148 +539,235 @@ export function Assistant({
                     </details>
                   </>
                 ) : null}
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    edit('');
-                    selectCandidate('');
-                    write(t.content.slice(0, 2000));
-                    show('长期记忆');
-                  }}
-                >
-                  编辑并记忆{t.content.length > 2000 ? '前 2000 字' : ''}
-                </button>
-                {t.role === 'assistant' && (
-                  <details>
-                    <summary>
-                      转为工作草稿，核对后保存{t.content.length > 10000 ? '（前 10000 字）' : ''}
-                    </summary>
-                    {(['V', 'F', 'B'] as const).map((k) => (
+                <details className="message-actions">
+                  <summary>
+                    <span aria-hidden="true">•••</span>
+                    <span className="action-title">
+                      {t.role === 'assistant' ? '转为工作草稿 · 更多' : '更多'}
+                    </span>
+                    {t.suggestions?.length ? ' · 记忆建议 ' + t.suggestions.length : ''}
+                  </summary>
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      edit('');
+                      selectCandidate('');
+                      write(t.content.slice(0, 2000));
+                      show('长期记忆');
+                    }}
+                  >
+                    编辑并记忆{t.content.length > 2000 ? '前 2000 字' : ''}
+                  </button>
+                  {t.role === 'assistant' && (
+                    <>
+                      {t.content.length > 10000 && <small>草稿仅保留前 10000 字</small>}
+                      {(['V', 'F', 'B'] as const).map((k) => (
+                        <button
+                          key={k}
+                          disabled={busy}
+                          onClick={() => draftWork(k, t.content.slice(0, 10000))}
+                        >
+                          {{ V: '拜访草稿', F: '跟进草稿', B: '宣导草稿' }[k]}
+                        </button>
+                      ))}
+                    </>
+                  )}
+                  {t.suggestions?.map((q) => (
+                    <div className="suggestion" key={q}>
+                      <small>取自本轮输入 · 尚未保存</small>
+                      <p>{q}</p>
                       <button
-                        key={k}
                         disabled={busy}
-                        onClick={() => draftWork(k, t.content.slice(0, 10000))}
+                        onClick={() => {
+                          edit('');
+                          selectCandidate(q);
+                          write(q);
+                          show('长期记忆');
+                        }}
                       >
-                        {{ V: '拜访草稿', F: '跟进草稿', B: '宣导草稿' }[k]}
+                        审阅并记忆
                       </button>
-                    ))}
-                  </details>
-                )}
-                {t.suggestions?.map((q) => (
-                  <div className="suggestion" key={q}>
-                    <small>取自本轮输入 · 尚未保存</small>
-                    <p>{q}</p>
-                    <button
-                      disabled={busy}
-                      onClick={() => {
-                        edit('');
-                        selectCandidate(q);
-                        write(q);
-                        show('长期记忆');
-                      }}
-                    >
-                      审阅并记忆
-                    </button>
-                    <button disabled={busy} onClick={() => dismiss(q)}>
-                      忽略
-                    </button>
-                  </div>
-                ))}
+                      <button disabled={busy} onClick={() => dismiss(q)}>
+                        忽略
+                      </button>
+                    </div>
+                  ))}
+                </details>
               </article>
             ))}
             {busy && <p>处理中…</p>}
-            <div ref={end} />
           </section>
           <footer>
-            {matches.length > 0 && (
-              <div className="matches">
-                <small>本地相关记忆 · 点击附带或取消</small>
-                {matches.map((m) => (
-                  <button
-                    key={m.id}
-                    title={m.body}
-                    aria-pressed={notes.includes(m.body)}
-                    disabled={busy || (!notes.includes(m.body) && notes.length >= 10)}
-                    onClick={() =>
-                      pick(
-                        notes.includes(m.body)
-                          ? notes.filter((n) => n !== m.body)
-                          : [...notes, m.body],
-                      )
-                    }
-                  >
-                    {notes.includes(m.body) ? '✓ ' : '＋ '}
+            <details ref={tools} className="chat-tools">
+              <summary>
+                ＋ 工具与上下文{notes.length ? ' · 记忆 ' + notes.length : ''}
+                {excerpt ? ' · 摘录 ' + excerpt.length + ' 字' : ''}
+                {matches.length ? ' · 相关记忆 ' + matches.length : ''}
+              </summary>
+              <small>
+                发送至 {state.base} · 默认附最近 {history.length / 2} 轮对话
+              </small>
+              {matches.length > 0 && (
+                <div className="matches">
+                  <small>本地相关记忆 · 点击附带或取消</small>
+                  {matches.map((m) => (
+                    <button
+                      key={m.id}
+                      title={m.body}
+                      aria-pressed={notes.includes(m.body)}
+                      disabled={busy || (!notes.includes(m.body) && notes.length >= 10)}
+                      onClick={() =>
+                        pick(
+                          notes.includes(m.body)
+                            ? notes.filter((n) => n !== m.body)
+                            : [...notes, m.body],
+                        )
+                      }
+                    >
+                      {notes.includes(m.body) ? '✓ ' : '＋ '}
+                      {m.body}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={suggest}
+                  disabled={busy}
+                  onChange={(e) => enableSuggestions(e.target.checked)}
+                />{' '}
+                从本轮输入建议长期记忆
+              </label>
+              <details>
+                <summary>
+                  本次附带 {notes.length} 条记忆 · 摘录 {excerpt.length} 字 · 最近{' '}
+                  {history.length / 2} 轮对话
+                </summary>
+                <p>勾选的记忆和摘录仅随本次发送。历史回复可能引用它们，切换客户时请新建对话。</p>
+                {state.memories.map((m) => (
+                  <label key={m.id}>
+                    <input
+                      type="checkbox"
+                      disabled={busy || (notes.length >= 10 && !notes.includes(m.body))}
+                      checked={notes.includes(m.body)}
+                      onChange={(e) =>
+                        pick(
+                          e.target.checked ? [...notes, m.body] : notes.filter((n) => n !== m.body),
+                        )
+                      }
+                    />
                     {m.body}
-                  </button>
+                  </label>
                 ))}
+                {history.map((t, i) => (
+                  <p key={i}>
+                    {t.role} · {t.content}
+                  </p>
+                ))}
+              </details>
+              {Object.entries(templates).map(([label, value]) => (
+                <button
+                  key={label}
+                  disabled={busy}
+                  onClick={() => ask((value + prompt).slice(0, 6000))}
+                >
+                  {label}
+                </button>
+              ))}
+              <button disabled={!ref || busy} onClick={() => attach(ref)}>
+                附上所选正文（前 12000 字）
+              </button>
+            </details>
+            {notice && <small role="status">{notice}</small>}
+            {!!files.length && (
+              <div className="file-preview">
+                <small>
+                  {files.map((f) => f.name).join('、')} · 将保存原件至收件箱，发送每份前 12000 字到{' '}
+                  {state.base}
+                </small>
+                <button disabled={busy || !state.base} onClick={() => void importFiles()}>
+                  入库并分析
+                </button>
+                <button disabled={busy} onClick={() => drop([])}>
+                  取消
+                </button>
               </div>
             )}
-            <label>
-              <input
-                type="checkbox"
-                checked={suggest}
-                disabled={busy}
-                onChange={(e) => enableSuggestions(e.target.checked)}
-              />{' '}
-              从本轮输入建议长期记忆
-            </label>
-            <details>
-              <summary>
-                本次附带 {notes.length} 条记忆 · 摘录 {excerpt.length} 字 · 最近{' '}
-                {history.length / 2} 轮对话
-              </summary>
-              <p>勾选的记忆和摘录仅随本次发送。历史回复可能引用它们，切换客户时请新建对话。</p>
-              {state.memories.map((m) => (
-                <label key={m.id}>
-                  <input
-                    type="checkbox"
-                    disabled={busy || (notes.length >= 10 && !notes.includes(m.body))}
-                    checked={notes.includes(m.body)}
-                    onChange={(e) =>
-                      pick(
-                        e.target.checked ? [...notes, m.body] : notes.filter((n) => n !== m.body),
-                      )
-                    }
-                  />
-                  {m.body}
-                </label>
-              ))}
-              {history.map((t, i) => (
-                <p key={i}>
-                  {t.role} · {t.content}
-                </p>
-              ))}
-            </details>
-            {Object.entries(templates).map(([label, value]) => (
-              <button
-                key={label}
-                disabled={busy}
-                onClick={() => ask((value + prompt).slice(0, 6000))}
-              >
-                {label}
-              </button>
+            {incoming && <small>正在读取所选资料…</small>}
+            {manual.map((s) => (
+              <details key={s.id} className="pinned">
+                <summary>
+                  {s.code} · {s.title} · {s.excerpt.length} 字
+                  {s.links[0].includes('部分') ? '（部分）' : ''}
+                  <button
+                    disabled={busy}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      pin(manual.filter((x) => x.id !== s.id));
+                    }}
+                  >
+                    移除
+                  </button>
+                </summary>
+                {preview(s)}
+              </details>
             ))}
-            <button disabled={!ref || busy} onClick={() => attach(ref)}>
-              附上所选正文（前 12000 字）
-            </button>
-            {excerpt && (
-              <label>
-                待发送摘录，可删改或清空
+            {!!excerpt && (
+              <details>
+                <summary>
+                  随消息发送的摘录 · {excerpt.length} 字{' '}
+                  <button
+                    disabled={busy}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      attach('');
+                    }}
+                  >
+                    移除
+                  </button>
+                </summary>
                 <textarea
                   disabled={busy}
-                  maxLength={13000}
                   value={excerpt}
+                  maxLength={13000}
                   onChange={(e) => attach(e.target.value)}
                 />
-              </label>
+              </details>
             )}
-            <textarea
-              disabled={busy}
-              value={prompt}
-              maxLength={6000}
-              onChange={(e) => ask(e.target.value)}
-              placeholder="输入问题或粘贴工作记录…"
-            />
+            <div className="compose">
+              <textarea
+                disabled={busy}
+                rows={2}
+                value={prompt}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === 'Enter' &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing &&
+                    e.keyCode !== 229
+                  ) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+                maxLength={6000}
+                onChange={(e) => ask(e.target.value)}
+                placeholder="输入消息或拖入文件，Enter 发送，Shift + Enter 换行"
+              />
+              <button
+                className="send"
+                disabled={busy || incoming || !state.base || !prompt.trim()}
+                onClick={() => send()}
+                title={'发送至 ' + state.base}
+              >
+                {manual.length
+                  ? '发送 · ' + manual.length + ' 份'
+                  : excerpt
+                    ? '发送含摘录'
+                    : '发送'}
+              </button>
+            </div>
             {query &&
               (rows.length ? (
                 <details>
@@ -541,58 +795,14 @@ export function Assistant({
                     </div>
                   ))}
                 </details>
-              ) : (
-                <div>
-                  <small>
-                    {found?.query !== query
-                      ? '正在检索本地资料…'
-                      : found.failed
-                        ? '检索失败，可直接提问'
-                        : '未找到匹配的工程资料'}
-                  </small>
-                </div>
-              ))}
+              ) : found?.failed ? (
+                <small>检索失败，可直接提问</small>
+              ) : null)}
             {selected.length > 0 && (
-              <button
-                className="send"
-                disabled={busy || !state.base}
-                onClick={() =>
-                  void run(
-                    'ask',
-                    {
-                      base: state.base,
-                      model: state.model,
-                      prompt,
-                      suggest,
-                      history,
-                      notes,
-                      excerpt,
-                      sources: selected,
-                    },
-                    selected,
-                  )
-                }
-              >
+              <button disabled={busy || !state.base} onClick={() => send(selected)}>
                 引用 {selected.length} 份资料并发送
               </button>
             )}
-            <button
-              className={selected.length ? '' : 'send'}
-              disabled={busy || !state.base || !prompt.trim()}
-              onClick={() =>
-                void run('ask', {
-                  base: state.base,
-                  model: state.model,
-                  prompt,
-                  suggest,
-                  history,
-                  notes,
-                  excerpt,
-                })
-              }
-            >
-              {query ? '不附检索资料发送' : '发送给当前服务 ↗'}
-            </button>
           </footer>
         </>
       )}

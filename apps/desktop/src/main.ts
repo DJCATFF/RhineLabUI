@@ -12,6 +12,8 @@ import { trials } from "./library/trials";
 import { work, reminder } from "./library/work";
 import { Notification } from "electron";
 import { importFolder } from "./library/importer";
+import { importFiles } from "./library/importer";
+import { mailbox } from "./library/mail";
 import { importLegacyExport } from "./library/legacy";
 import { runLibraryRegression } from "./library/regress";
 import {
@@ -141,24 +143,27 @@ if (!app.requestSingleInstanceLock()) {
     console.log("SEARCH_INDEX " + JSON.stringify(ensureSearchIndex()));
     onJobsChanged(broadcastJobs);
     recoverInterruptedJobs();
-    const handleAssistant = assistant(openLibrary(), {
-      seal(value) {
+    const vault = {
+      seal(value:string) {
         if (!safeStorage.isEncryptionAvailable() || (process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text"))
           throw Error("系统密钥存储不可用");
         return safeStorage.encryptString(value).toString("base64");
       },
-      unseal(value) {
+      unseal(value:string) {
         try { return safeStorage.decryptString(Buffer.from(value, "base64")); }
         catch { throw Error("请在本机重新填写 API Key"); }
       },
-    });
+    };
+    const handleAssistant = assistant(openLibrary(),vault);
     const enqueue=inbox(handleAssistant,broadcastJobs);
+    const mail=mailbox(openLibrary(),vault,path.join(path.dirname(libraryPath()),"邮件附件"),importFiles,enqueue,broadcastJobs);
     ipcMain.handle("assistant:run", (event, action, input) => {
       const frame = event.senderFrame;
       if (!win || event.sender !== win.webContents || !frame || frame !== event.sender.mainFrame ||
           frame.url.split(/[?#]/)[0] !== workbenchUrl("index.html") || DEV_URL)
         throw Error("助手仅在内置桌面工作台可用");
       if(action==="inbox")return enqueue(input.files,input.retry,input.base,input.model);
+      if(action==="mail")return mail(input);
       if(action==="network")return network(openLibrary(),input);
       if(action==="trials")return trials(openLibrary(),input);
       if(action==="work")return work(openLibrary(),input);

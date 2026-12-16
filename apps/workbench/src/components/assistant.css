@@ -25,11 +25,11 @@
   border-bottom: 1px solid var(--line);
   padding: 12px 24px;
 }
-.fae strong,
+.fae header strong,
 .fae .target span {
   margin-right: auto;
 }
-.fae strong {
+.fae header strong {
   font-size: 18px;
 }
 .fae button {
@@ -66,8 +66,131 @@
   max-height: 55%;
   overflow: auto;
   border-top: 1px solid var(--line);
-  padding: 14px 24px;
+  padding: 10px 22px;
   background: var(--surface-raised);
+}
+.fae .compose {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fae .compose textarea {
+  min-height: 48px;
+  max-height: 170px;
+  flex: 1;
+  line-height: 1.5;
+  margin: 5px 0;
+  resize: vertical;
+  padding: 9px 12px;
+}
+.fae .compose .send {
+  padding: 10px 20px;
+}
+.fae header small {
+  font-weight: 400;
+  font-size: 12px;
+}
+.fae .chat-log article {
+  border: 0;
+  margin: 0 0 20px;
+  padding: 0;
+  background: transparent;
+}
+.fae .chat-log article.user {
+  width: fit-content;
+  max-width: 84%;
+  margin-left: auto;
+  background: var(--accent-soft);
+  padding: 8px 16px;
+  border-radius: 14px 14px 3px 14px;
+}
+.fae .chat-log article.user p {
+  margin: 0;
+}
+.fae .chat-log summary {
+  font-size: 12px;
+}
+.fae .message-actions:not([open]) {
+  width: fit-content;
+  opacity: 0.8;
+}
+.fae .message-actions summary {
+  list-style: none;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.fae .message-actions:not([open]) .action-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.fae .message-actions summary:hover {
+  color: var(--accent);
+}
+.fae article.user .message-actions {
+  margin-left: auto;
+}
+.fae .reply {
+  user-select: text;
+  line-height: 1.8;
+  overflow-x: auto;
+}
+.fae .reply p {
+  margin: 0 0 6px;
+}
+.fae .reply table {
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+.fae .reply :is(td, th) {
+  border: 1px solid var(--line);
+  padding: 5px 12px;
+}
+.fae .reply th {
+  background: var(--surface-sunken);
+}
+.fae .reply :is(h1, h2, h3) {
+  font-size: 16px;
+  margin: 8px 0;
+}
+.fae .trial-note,
+.fae .file-preview {
+  margin: 8px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.fae .trial-note summary {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+.fae .draft-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+  margin: 12px 0;
+}
+.fae .draft-fields label {
+  margin: 0;
+  font-size: 13px;
+}
+.fae .draft-fields :is(input:not([type='checkbox']), textarea, select) {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 38px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  margin: 4px 0;
+  font: inherit;
+}
+.fae .draft-fields textarea {
+  field-sizing: content;
+  max-height: 160px;
 }
 .fae article {
   margin: 12px 0;

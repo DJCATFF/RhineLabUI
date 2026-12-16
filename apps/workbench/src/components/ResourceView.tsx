@@ -3,6 +3,7 @@ import { KIND_FILTERS, KIND_LABEL, STATUS_LABEL, isExtractableKind, isReadable }
 import { archiveLabel, assetUrl, formatDate, formatSize } from "../api";
 import { SORT_LABEL } from "../workspace";
 import { PdfThumb } from "./Preview";
+import {useState,useRef,useEffect} from 'react';
 import {
   IconCheck,
   IconGrid,
@@ -32,6 +33,8 @@ interface ResourceViewProps {
   search: string;
   selectedId: string | null;
   checked: Set<string>;
+  onSelection:(ids:Set<string>)=>void;
+  onChat:(ids:string[])=>void;
   onSelect: (id: string) => void;
   onOpen: (item: ResourceItem) => void;
   onToggleCheck: (id: string, additive: boolean) => void;
@@ -142,9 +145,49 @@ export function ResourceView(props: ResourceViewProps) {
   };
 
   const empty = !loading && items.length === 0;
+  const anchor=useRef('');
+  const [menu,show]=useState<{x:number;y:number;ids:string[]}|null>(null);
+  useEffect(()=>{
+    if(!menu)return;
+    const dismiss=()=>show(null);
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();dismiss()}};
+    window.addEventListener('pointerdown',dismiss);
+    window.addEventListener('scroll',dismiss,true);
+    window.addEventListener('keydown',escape,true);
+    return ()=>{window.removeEventListener('pointerdown',dismiss);window.removeEventListener('scroll',dismiss,true);window.removeEventListener('keydown',escape,true)};
+  },[menu]);
+  function selectItem(e:React.MouseEvent,id:string){
+    const index=items.findIndex(t=>t.id===id);
+    const from=items.findIndex(t=>t.id===(anchor.current||selectedId));
+    if(e.shiftKey&&from>=0){
+      props.onSelection(new Set(items.slice(Math.min(from,index),Math.max(from,index)+1).map(t=>t.id)));
+    }else if(e.ctrlKey||e.metaKey){
+      const next=new Set(checked.size?checked:selectedId&&items.some(t=>t.id===selectedId)?[selectedId]:[]);
+      if(next.has(id))next.delete(id);else next.add(id);
+      props.onSelection(next);anchor.current=id;
+      if(!next.has(id)){onSelect([...next].at(-1)??'');return}
+    }else{anchor.current=id;props.onSelection(new Set())}
+    onSelect(id);
+  }
+  function context(e:React.MouseEvent,id:string){
+    e.preventDefault();
+    const ids=checked.has(id)?items.filter(t=>checked.has(t.id)).map(t=>t.id):[id];
+    props.onSelection(new Set(ids));anchor.current=id;
+    show({ids,x:Math.min(e.clientX,window.innerWidth-225),y:Math.min(e.clientY,window.innerHeight-238)});
+  }
 
   return (
     <section className="content">
+      {menu&&<div role="menu" className="file-menu" style={{top:menu.y,left:menu.x}} onPointerDown={e=>e.stopPropagation()}>
+        <small>已选 {menu.ids.length} 份资料</small>
+        {view.kind==='trash'?<button onClick={()=>{show(null);onBatch('restore')}}>恢复</button>:<>
+          {window.desk?.assistant&&<button onClick={()=>{show(null);props.onChat(menu.ids)}}>✦ 添加到对话中</button>}
+          <button onClick={()=>{show(null);onBatch('tag')}}>打标签</button>
+          <button onClick={()=>{show(null);onBatch('collection')}}>加入集合</button>
+          <button onClick={()=>{show(null);onBatch('favorite')}}>收藏</button>
+        </>}
+        <button onClick={()=>{show(null);onBatch('clear')}}>取消选择</button>
+      </div>}
       <div className="content-head">
         <div className="filters">
           {KIND_FILTERS.map((kind) => (
@@ -274,13 +317,8 @@ export function ResourceView(props: ResourceViewProps) {
                 role="listitem"
                 tabIndex={0}
                 className={`row${selectedId === item.id ? " is-selected" : ""}${checked.has(item.id) ? " is-checked" : ""}`}
-                onClick={(event) => {
-                  if (event.shiftKey || event.metaKey || event.ctrlKey) {
-                    onToggleCheck(item.id, true);
-                    return;
-                  }
-                  onSelect(item.id);
-                }}
+                onClick={event=>selectItem(event,item.id)}
+                onContextMenu={event=>context(event,item.id)}
                 onDoubleClick={() => onOpen(item)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") onOpen(item);
@@ -367,13 +405,8 @@ export function ResourceView(props: ResourceViewProps) {
                 <article
                   key={item.id}
                   className={`card${selectedId === item.id ? " is-selected" : ""}${checked.has(item.id) ? " is-checked" : ""}`}
-                  onClick={(event) => {
-                    if (event.shiftKey || event.metaKey || event.ctrlKey) {
-                      onToggleCheck(item.id, true);
-                      return;
-                    }
-                    onSelect(item.id);
-                  }}
+                  onClick={event=>selectItem(event,item.id)}
+                  onContextMenu={event=>context(event,item.id)}
                   onDoubleClick={() => onOpen(item)}
                   tabIndex={0}
                   onKeyDown={(event) => {
@@ -439,6 +472,7 @@ export function ResourceView(props: ResourceViewProps) {
               <button type="button" onClick={() => onBatch("tag")}>
                 打标签
               </button>
+              {window.desk?.assistant&&<button type="button" onClick={()=>props.onChat([...checked])}>添加到对话中</button>}
               <button type="button" onClick={() => onBatch("collection")}>
                 加入集合
               </button>

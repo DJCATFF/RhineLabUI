@@ -420,6 +420,7 @@ export function getResource(id: string) {
   const analysis=db.prepare("SELECT status,error,result FROM ai_inbox WHERE resource_id=?").get(id);
   return {
     ...toItem(row),
+    mail:db.prepare("SELECT subject,sender,received FROM mail_files WHERE resource_id=?").get(id),
     analysis:analysis?{status:analysis.status,error:analysis.error,result:analysis.result?JSON.parse(String(analysis.result)):null}:null,
     note: text.note,
     summary: text.summary,

@@ -12,6 +12,7 @@ import {
 } from "./Icons";
 
 interface SidebarProps {
+  onMail?:()=>void;
   onWork?:()=>void;
   dueCount:number;
   onTrials?: () => void;
@@ -52,6 +53,7 @@ function NavRow({
 }
 
 export function Sidebar({
+  onMail,
   onWork,dueCount,
   onTrials,
   onNetwork,
@@ -86,6 +88,7 @@ export function Sidebar({
       </div>
 
       <nav className="nav-scroll">
+        {onMail&&<NavRow active={false} icon={<IconInbox />} label="工作邮箱" onClick={onMail}/>}
         {onWork && <NavRow active={false} icon={<IconClock />} label="FAE 工作记录" count={dueCount} onClick={onWork}/>}
         {onTrials && <NavRow active={false} icon={<IconClock />} label="工程项目与试验" onClick={onTrials} />}
         {onNetwork && <NavRow active={false} icon={<IconCollection />} label="工程知识网络" onClick={onNetwork} />}

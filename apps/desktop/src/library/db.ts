@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS ai_inbox (
   result TEXT,
   error TEXT
 );
+CREATE TABLE IF NOT EXISTS mail_files(resource_id TEXT PRIMARY KEY REFERENCES resources(id) ON DELETE CASCADE,subject TEXT,sender TEXT,received TEXT);
 
 CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY,

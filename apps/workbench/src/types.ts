@@ -97,6 +97,7 @@ export interface JobsSummary {
 export type ExtractTruncation = "chars" | "pages";
 
 export interface ResourceDetail extends ResourceItem {
+  mail?:{subject:string;sender:string;received:string};
   analysis?: {status:string;error?:string;result?:{summary:string;category:string;tags:string[];customers:string[];specs:string[];experiments:string[];partial:boolean;model:string}};
   note: string | null;
   summary: string | null;

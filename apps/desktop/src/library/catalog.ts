@@ -107,6 +107,11 @@ export function inbox(engine: Engine, notify: () => void) {
           id,
         );
         linkCatalog(db,id,data);
+        if(db.prepare('SELECT 1 FROM mail_files WHERE resource_id=?').get(id)){
+          const folder='邮件附件 · '+data.category;
+          db.prepare('INSERT OR IGNORE INTO collections VALUES(?,?,?)').run(randomUUID(),folder,nowIso());
+          db.prepare('INSERT OR IGNORE INTO collection_resources SELECT id,? FROM collections WHERE name=?').run(id,folder);
+        }
         reindexResource(id, db);
         db.exec('COMMIT');
       } catch (error) {

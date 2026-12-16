@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "./components/Sidebar";
 import { Assistant } from "./components/Assistant";
+import { Mail } from "./components/Mail";
 import { Inbox } from "./components/Inbox";
 import { Network } from "./components/Network";
 import { Trials, type TrialStart } from "./components/Trials";
@@ -42,6 +43,9 @@ export function App() {
   const [network,setNetwork]=useState<string|null>(null);
   const [trial,setTrial]=useState<TrialStart|null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [mailOpen,setMailOpen]=useState(false);
+  const [context,transfer]=useState<{ids?:string[];text?:string;mail?:boolean}>();
+  const askAbout=(data:NonNullable<typeof context>)=>{transfer(data);setAssistantOpen(true)};
   const [work,setWork]=useState<Start|null>(null);
   const schedule=useSchedule();
   const openWork=(code:string)=>{setAssistantOpen(false);setTrial(null);setWork({code})};
@@ -551,12 +555,21 @@ export function App() {
   };
 
   return (
-    <div className={`app${workspace.detailOpen ? " with-detail" : ""}`} onDragOver={e=>e.preventDefault()} onDrop={e=>e.preventDefault()}>
-      {window.desk?.assistant && <Assistant open={assistantOpen} close={() => setAssistantOpen(false)} resource={detailQuery.data} openSource={openSource} openWork={openWork} draftWork={(kind,body)=>{setAssistantOpen(false);setWork({kind,seed:{body}})}} openTrial={id=>{setAssistantOpen(false);setTrial({id})}} />}
+    <div className={`app${workspace.detailOpen ? " with-detail" : ""}`} onDragOver={e=>e.preventDefault()} onDrop={e=>e.preventDefault()}
+      onContextMenu={e=>{
+        const region=(e.target as HTMLElement).closest('.reader-main,.detail-scroll');
+        const selected=window.getSelection();
+        if(!window.desk?.assistant||!region||!selected?.rangeCount||!region.contains(selected.getRangeAt(0).commonAncestorContainer))return;
+        const text=selected.toString().trim();
+        if(text){e.preventDefault();askAbout({text:text.slice(0,12000)})}
+      }}>
+      {mailOpen&&<Mail close={()=>setMailOpen(false)} ask={text=>askAbout({text,mail:true})}/>}
+      {window.desk?.assistant && <Assistant open={assistantOpen} context={context} close={() => setAssistantOpen(false)} resource={detailQuery.data} openSource={openSource} openWork={openWork} draftWork={(kind,body)=>{setAssistantOpen(false);setWork({kind,seed:{body}})}} openTrial={id=>{setAssistantOpen(false);setTrial({id})}} />}
       {work&&<Work start={work} close={()=>setWork(null)} trial={s=>{setWork(null);setTrial(s)}} source={id=>{setWork(null);openSource(id)}}/>}
       {trial && <Trials start={trial} close={()=>setTrial(null)} openWork={openWork} linked={schedule.book.data?.items??[]} network={id=>{setTrial(null);setNetwork(id)}}/>}
       {network!==null && <Network initial={network} close={()=>setNetwork(null)} openSource={openSource} startTrial={seed=>{setNetwork(null);setTrial({seed})}} openTrial={id=>{setNetwork(null);setTrial({id})}} visits={(customer,create)=>{setNetwork(null);setWork(create?{kind:'V',seed:{customer}}:{customer})}}/>}
       <Sidebar
+        onMail={window.desk?.assistant ? ()=>setMailOpen(true) : undefined}
         onWork={window.desk?.assistant ? ()=>setWork({}) : undefined}
         dueCount={schedule.count}
         onTrials={window.desk?.assistant ? ()=>setTrial({}) : undefined}
@@ -608,7 +621,9 @@ export function App() {
           search={search}
           selectedId={workspace.selectedId}
           checked={checked}
-          onSelect={(id) => setWorkspace((current) => ({ ...current, selectedId: id }))}
+          onSelection={setChecked}
+          onChat={ids=>askAbout({ids})}
+          onSelect={(id) => setWorkspace((current) => ({ ...current, selectedId: id||null }))}
           onOpen={openReader}
           onToggleCheck={toggleCheck}
           onCheckAll={checkAll}

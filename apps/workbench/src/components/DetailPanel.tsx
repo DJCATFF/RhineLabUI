@@ -241,6 +241,7 @@ export function DetailPanel(props: DetailPanelProps) {
 
         <section className="block">
           <p className="block-title">摘要</p>
+          {detail.mail&&<p>邮件来源 · {detail.mail.subject}<br/>{detail.mail.sender}　{detail.mail.received?.slice(0,10)}</p>}
           <Analysis detail={detail}/>
           {!detail.deletedAt&&window.desk?.assistant&&<div className="source-links">
             {detail.analysis?.result&&<><p className="block-title">用摘要起草，核对后保存</p>

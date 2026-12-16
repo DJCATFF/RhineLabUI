@@ -1,0 +1,49 @@
+.mail .mail-config {
+  max-width: 540px;
+  padding: 32px;
+  margin: auto;
+}
+.mail .mail-config label,
+.mail details label {
+  display: block;
+  margin: 12px 0;
+}
+.mail input[type='checkbox'] {
+  width: auto;
+  margin-right: 8px;
+}
+.mail .btn {
+  margin: 6px 6px 6px 0;
+}
+.mail details {
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.mail .mail-body {
+  white-space: pre-wrap;
+  user-select: text;
+  line-height: 1.9;
+}
+.mail .mail-toolbar {
+  position: sticky;
+  top: -20px;
+  background: var(--surface-panel);
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+}
+.mail [role='alert'] {
+  margin: 0;
+  padding: 6px 20px;
+}
+.mail:has([role='alert']) .dossier-grid {
+  height: calc(100% - 106px);
+}
+.mail header .btn:last-child {
+  margin-left: 0;
+}
+.mail header small {
+  margin-right: auto;
+}
