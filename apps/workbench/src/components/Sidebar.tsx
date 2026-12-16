@@ -13,7 +13,7 @@ import {
 } from "./Icons";
 
 interface SidebarProps {
-  terminal?:(s:'array'|'settings')=>void;
+  terminal?:(s:'settings')=>void;
   home?:boolean;
   onHome?:()=>void;
   onMail?:()=>void;
@@ -96,7 +96,6 @@ export function Sidebar({
       <nav className="nav-scroll">
         {onHome&&<NavRow active={!!home} icon={<span>◈</span>} label="FAE 助手" onClick={onHome}/>}
         <div id="chat-rail" hidden={!home}/>
-        {terminal&&<NavRow active={false} icon={<span>◇</span>} label="三维档案" onClick={()=>terminal('array')}/>}
         {onMail&&<NavRow active={false} icon={<IconInbox />} label="工作邮箱" onClick={onMail}/>}
         {onWork && <NavRow active={false} icon={<IconClock />} label="FAE 工作记录" count={dueCount} onClick={onWork}/>}
         {onTrials && <NavRow active={false} icon={<IconClock />} label="工程项目与试验" onClick={onTrials} />}

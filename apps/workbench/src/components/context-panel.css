@@ -1,0 +1,183 @@
+.app.is-home:has(> #related-panel) {
+  grid-template-columns: 236px minmax(0, 1fr) clamp(300px, 26vw, 420px);
+}
+#related-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: #faf9f5;
+  border-left: 1px solid var(--line);
+  color: #272721;
+  padding: 0 20px;
+  font: 14px/1.6 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+#related-panel button {
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+#related-panel button:hover {
+  color: #93491b;
+}
+.evidence-heading,
+#related-panel h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.evidence-heading {
+  height: 68px;
+  flex: none;
+  font-size: 17px;
+}
+.evidence-heading button {
+  font-size: 22px;
+  padding: 5px 8px;
+}
+#related-panel input[type='search'] {
+  background: #eeede7;
+  border: 1px solid transparent;
+  padding: 10px 12px;
+  font: inherit;
+  width: 100%;
+  border-radius: 5px;
+}
+#related-panel input:focus-visible {
+  outline: 1px solid #ba632d;
+}
+.evidence-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding-right: 6px;
+}
+#related-panel h3 {
+  font-size: 14px;
+  border-top: 1px solid #bcb9ae;
+  margin: 22px 0 9px;
+  padding-top: 12px;
+  font-weight: 600;
+}
+#related-panel small {
+  color: #756d62;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#related-panel ol {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 6px;
+}
+#related-panel li {
+  position: relative;
+  padding: 0 0 15px 19px;
+  border-left: 1px solid #c9c6ba;
+}
+#related-panel li:last-child {
+  padding-bottom: 0;
+  border-color: transparent;
+}
+#related-panel li:before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 6px;
+  background: #fbfaf5;
+  width: 7px;
+  height: 7px;
+  border: 1px solid #928e83;
+  border-radius: 50%;
+}
+#related-panel li:first-child:before {
+  background: #cf702f;
+  border-color: #cf702f;
+}
+#related-panel b,
+#related-panel span {
+  display: block;
+  font-weight: 500;
+}
+#related-panel span {
+  color: #67655e;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 400;
+}
+.evidence-file {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 9px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.evidence-file input {
+  align-self: start;
+  margin-top: 5px;
+  accent-color: #34352e;
+}
+.evidence-preview {
+  grid-column: 2;
+  font-size: 13px;
+}
+.evidence-preview p {
+  white-space: pre-wrap;
+  max-height: 22vh;
+  overflow: auto;
+  margin-bottom: 9px;
+}
+.evidence-link,
+.evidence-read {
+  display: block;
+  padding: 5px 0;
+}
+.evidence-read {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.evidence-actions {
+  padding: 12px 0 18px;
+  max-height: 28%;
+  overflow: auto;
+}
+.evidence-actions button {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+#related-panel .evidence-add {
+  background: #292a25;
+  color: white;
+  border-radius: 4px;
+  text-align: center;
+  padding: 10px;
+  margin-top: 6px;
+}
+#related-panel .evidence-add:disabled {
+  background: #e9e7df;
+  color: #787369;
+  cursor: default;
+}
+@media (max-width: 1250px) {
+  .app:has(> #related-panel) .apex-home header time,
+  .app:has(> #related-panel) .apex-home header strong small {
+    display: none;
+  }
+  .app:has(> #related-panel) .apex-home header button {
+    padding: 4px;
+    font-size: 13px;
+  }
+  .app:has(> #related-panel) .apex-home .compose textarea {
+    min-width: 0;
+  }
+  .app:has(> #related-panel) .apex-brief {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

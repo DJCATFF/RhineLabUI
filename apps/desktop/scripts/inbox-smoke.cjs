@@ -131,37 +131,36 @@ const server = require('node:http').createServer(async (req, res) => {
         await desk.getByText('对话存档', { exact: true }).click();
         await desk.locator('input[type=search]').fill('模拟口述开始');
         await desk.locator('.journal summary').filter({ hasText: '模拟口述开始' }).waitFor();
-        const array = async () => {
-          await click('三维档案');
-          await p.getByText(/拖动浏览/).waitFor();
-        };
-        await array();
-        const topic = await p.locator('.glass-info h2').innerText();
-        assert.match(topic, /漏电流|甲客户/);
-        await click('抽取查看');
-        await p
-          .frameLocator('iframe')
-          .locator('#stage[data-inspected=true]')
-          .waitFor({ timeout: 30000 });
+        await desk.getByText('对话', { exact: true }).click();
+        await box.fill('请对比甲客户的漏电流变化');
+        await click('相关资料');
+        const panel = p.locator('#related-panel');
+        await panel.locator('li').first().waitFor();
+        await p.waitForTimeout(800);
         if (process.env.DESK_SHOTS)
-          await p.screenshot({ path: 'apps/desktop/release/desk-topic.png', scale: 'css' });
-        await p.getByText(/查看专题/).click();
-        await p.waitForFunction(
-          (t) => document.querySelector('main.fae input[type=search]')?.value === t,
-          topic,
-        );
-        await array();
-        await p.locator('.glass-bottom').getByText('资料', { exact: true }).click();
-        await p.getByText('添加到对话', { exact: true }).click();
-        await desk.locator('.pinned').first().waitFor();
-        await array();
-        await p.locator('.glass-bottom').getByText('资料', { exact: true }).click();
-        await p
-          .locator('.glass-info')
-          .getByText(/阅读资料/)
-          .click();
+          await p.screenshot({ path: 'apps/desktop/release/desk-context.png', scale: 'css' });
+        await p.setViewportSize({ width: 1000, height: 700 });
+        assert(await desk.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+        assert(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+        if (process.env.DESK_SHOTS)
+          await p.screenshot({ path: 'apps/desktop/release/desk-compact.png', scale: 'css' });
+        await panel.locator('input[type=search]').fill('mail-test');
+        await panel.locator('.evidence-file b').getByText('mail-test', { exact: true }).click();
+        await panel.getByText(/阅读原文/).click();
         await p.locator('.reader-main').waitFor();
         await p.getByLabel('关闭阅读').click();
+        await panel.locator('.evidence-file input').first().check();
+        await panel.locator('input[type=search]').fill('工程记录');
+        await panel
+          .locator('.evidence-file')
+          .filter({ hasText: '工程记录' })
+          .locator('input')
+          .check();
+        await panel.locator('.evidence-add').click();
+        await desk.locator('.pinned').nth(1).waitFor();
+        await p.getByLabel('收起相关资料').click();
+        assert.equal(await box.inputValue(), '请对比甲客户的漏电流变化');
+        assert.equal(await p.locator('iframe').count(), 0);
         continue;
       }
       await click('智能收件箱');

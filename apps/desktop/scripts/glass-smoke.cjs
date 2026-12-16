@@ -27,13 +27,17 @@ const assert = require('node:assert/strict');
           scale: 'css',
         });
     };
-    await p.getByText('启动系统', { exact: false }).first().click();
+    await p.locator('.apex-home').waitFor();
+    assert.equal(await p.locator('dialog.glass.boot').count(), 0);
+    await p.getByText('开机与声音', { exact: true }).click();
+    await p.getByLabel('启动时播放完整开机动画').check();
+    await p.getByText(/重播开机/).click();
     const f = p.frameLocator('iframe');
     const stage = f.locator('#stage');
     await stage.waitFor();
     const phases = new Set(),
       deadline = Date.now() + 60000;
-    while (await p.locator('dialog.glass.boot').count()) {
+    while (await p.locator('dialog.glass').count()) {
       assert(Date.now() < deadline, 'opening timed out');
       const step = await stage.getAttribute('data-boot', { timeout: 1500 }).catch(() => null);
       if (step && !phases.has(step)) {
@@ -50,13 +54,7 @@ const assert = require('node:assert/strict');
       }
       await p.waitForTimeout(350);
     }
-    await p.getByText('三维档案', { exact: true }).click();
-    await p.getByText(/拖动浏览/).waitFor();
-    await p.waitForTimeout(2200);
-    await shot('desk-array');
-    await p.keyboard.press('ArrowRight');
-    await p.locator('.glass-info h2').getByText('暂无客户').waitFor();
-    await p.getByText('返回工作台', { exact: false }).click();
+    assert.equal(await p.getByText('三维档案', { exact: true }).count(), 0);
     assert(phases.has('inspect'));
     await p.getByText('开机与声音', { exact: true }).click();
     await p.getByLabel('启动时播放完整开机动画').uncheck();
@@ -64,7 +62,7 @@ const assert = require('node:assert/strict');
     await p.reload();
     await p.locator('.apex-home').waitFor();
     assert.equal(await p.locator('dialog.glass.boot').count(), 0);
-    console.log('PASS opening and array');
+    console.log('PASS optional opening and direct chat');
   } finally {
     await app.close();
   }

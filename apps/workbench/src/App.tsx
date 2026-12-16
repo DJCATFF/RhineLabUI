@@ -412,7 +412,7 @@ export function App() {
   };
 
   const openOriginal = () => {
-    const id = workspace.selectedId;
+    const id = readerId ?? workspace.selectedId;
     if (!id) return;
     void api
       .open(id)
@@ -572,18 +572,11 @@ export function App() {
         if(text){e.preventDefault();askAbout({text:text.slice(0,12000)})}
       }}>
       {mailOpen&&<Mail close={()=>setMailOpen(false)} ask={text=>askAbout({text,mail:true})}/>}
-      {window.desk?.assistant && <Assistant open={assistantOpen||home} inline={home&&!assistantOpen} schedule={schedule} go={code=>code.startsWith("T-")?setTrial({id:Number(code.slice(2))}):openWork(code)} context={context} close={() => setAssistantOpen(false)} resource={detailQuery.data} openSource={openSource} openWork={openWork} draftWork={(kind,body)=>{setAssistantOpen(false);setWork({kind,seed:{body}})}} openTrial={id=>{setAssistantOpen(false);setTrial({id})}} />}
+      {window.desk?.assistant && <Assistant readFile={openReader} dossier={setNetwork} addFiles={ids=>askAbout({ids})} open={assistantOpen||home} inline={home&&!assistantOpen} schedule={schedule} go={code=>code.startsWith("T-")?setTrial({id:Number(code.slice(2))}):openWork(code)} context={context} close={() => setAssistantOpen(false)} resource={detailQuery.data} openSource={openSource} openWork={openWork} draftWork={(kind,body)=>{setAssistantOpen(false);setWork({kind,seed:{body}})}} openTrial={id=>{setAssistantOpen(false);setTrial({id})}} />}
       {work&&<Work start={work} close={()=>setWork(null)} trial={s=>{setWork(null);setTrial(s)}} source={id=>{setWork(null);openSource(id)}}/>}
       {trial && <Trials start={trial} close={()=>setTrial(null)} openWork={openWork} linked={schedule.book.data?.items??[]} network={id=>{setTrial(null);setNetwork(id)}}/>}
       {network!==null && <Network initial={network} close={()=>setNetwork(null)} openSource={openSource} startTrial={seed=>{setNetwork(null);setTrial({seed})}} openTrial={id=>{setNetwork(null);setTrial({id})}} visits={(customer,create)=>{setNetwork(null);setWork(create?{kind:'V',seed:{customer}}:{customer})}}/>}
-      {screen&&<Glass key={screen} screen={screen} setScreen={setScreen} open={(card,chat)=>{
-        if(card.file){
-          if(chat)askAbout({ids:[card.file.id]});
-          else {openSource(card.file.id);openReader(card.file)}
-        }else if(card.column==='知识专题'){
-          setHome(true);transfer({journal:card.id});
-        }else setNetwork(card.id)
-      }}/>}
+      {screen&&<Glass key={screen} screen={screen} setScreen={setScreen}/>}
       <Sidebar
         terminal={window.desk?.assistant?setScreen:undefined}
         home={home} onHome={window.desk?.assistant?()=>setHome(true):undefined}

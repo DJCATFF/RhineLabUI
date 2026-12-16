@@ -2,30 +2,12 @@ import '../../../src/style.css';
 import '../../../src/responsive.css';
 import { BootSequence } from '../../../src/boot';
 import { stageMarkup } from '../../../src/views/stage-markup';
-import { openingLayout, viewportLayout } from '../../../src/viewport-layout';
+import { openingLayout } from '../../../src/viewport-layout';
 import { ArchiveScene } from '../../../src/scene';
 import { InspectionOverlay } from '../../../src/inspection-overlay';
-import {
-  installDocumentArchive,
-  columnFiles,
-  fileLocation,
-  archiveColumns,
-} from '../../../src/data';
-import { wrap, type ArchiveNavigation } from '../../../src/archive-loop';
+import { installDocumentArchive, columnFiles } from '../../../src/data';
 import type { TerminalAudio } from '../../../src/audio';
-import type { Card } from './glass-data';
-
-type Bridge = {
-  start: (
-    boot: boolean,
-    items: Card[],
-    audio: TerminalAudio,
-    report: (index: number, status: string) => void,
-  ) => void;
-  step: (axis: 'lane' | 'row', dir: number) => void;
-  focusCard: (detail: boolean) => void;
-  stop: () => void;
-};
+type Bridge = { start: (audio: TerminalAudio, end: () => void) => void; stop: () => void };
 declare global {
   interface Window {
     terminal?: Bridge;
@@ -50,19 +32,14 @@ let scene: ArchiveScene | undefined,
   frame = 0,
   stopped = false,
   ready = false;
-const memory: number[] = [];
-let selected = 0;
-let select: (i: number, n?: ArchiveNavigation) => void;
 const bridge: Bridge = {
-  start(opening, items, audio, report) {
-    const columns = [...new Set(items.map((r) => r.column))];
+  start(audio, end) {
+    const columns = ['A', 'B', 'C', 'D', 'E'];
     installDocumentArchive(
-      items.map((r) => ({
-        id: r.code,
-        documentId: r.id,
-        title: r.title,
-        category: r.column,
-        empty: !r.id,
+      columns.map((category) => ({
+        id: 'OS-001',
+        title: 'APEX',
+        category,
         en: '',
         department: '',
         date: '',
@@ -74,19 +51,9 @@ const bridge: Bridge = {
       })),
       columns,
     );
-    memory.push(...columns.map((_, i) => columnFiles(i)[0]));
-    stage.dataset.mode = opening ? 'boot' : 'archive';
-    if (!opening) {
-      boot.reset();
-      stage.dataset.boot = 'done';
-      node('.archive-ui').remove();
-      node('.brand').remove();
-      node('.powered').remove();
-    }
+    stage.dataset.mode = 'boot';
     const fit = () => {
-      const { width, height, kind, scale } = opening
-        ? openingLayout(innerWidth, innerHeight)
-        : viewportLayout(innerWidth, innerHeight, false);
+      const { width, height, kind, scale } = openingLayout(innerWidth, innerHeight);
       stage.dataset.layout = kind;
       stage.dataset.openingPortrait = String(width < height);
       stage.style.cssText = `width:${width}px;height:${height}px;transform:translate(-50%,-50%) scale(${scale});--stage-scale:${scale};--opening-width:${width}px;--opening-height:${height}px;--opening-scan-scale:${Math.min(1, width / 1920)}`;
@@ -94,13 +61,6 @@ const bridge: Bridge = {
     };
     fit();
     window.addEventListener('resize', fit);
-    select = (i, nav) => {
-      selected = i;
-      memory[fileLocation(i).lane] = i;
-      scene?.select(i, nav);
-      report(i, 'ready');
-      if (nav) audio.play('axis' in nav && nav.axis === 'lane' ? 'column' : 'tick');
-    };
     let failed = false;
     const load = async () => {
       try {
@@ -109,7 +69,6 @@ const bridge: Bridge = {
           if (!stopped) {
             failed = true;
             ready = false;
-            if (!opening) report(0, 'fallback');
           }
         });
         await current.load();
@@ -118,28 +77,17 @@ const bridge: Bridge = {
           return;
         }
         fit();
-        scene.setReduced(!opening && matchMedia('(prefers-reduced-motion: reduce)').matches);
-        scene.setMode(opening ? 'hidden' : 'archive');
-        scene.onSelect = (i, cell) => select(i, cell ? { cell } : undefined);
-        scene.onNavigate = bridge.step;
+        scene.setMode('hidden');
+        scene.select(columnFiles(2)[0]);
         ready = true;
-        select(
-          opening
-            ? memory[2]
-            : Math.max(
-                0,
-                items.findIndex((c) => c.id),
-              ),
-        );
       } catch (e) {
         console.warn('3D unavailable', e);
         failed = true;
-        if (!opening && !stopped) report(0, 'fallback');
       }
     };
     void load();
     const start = performance.now() / 1000;
-    if (opening) {
+    {
       node('#archive-category').textContent = 'APEX';
       node('#selected-id').textContent = 'OS-001';
       node('#selected-title').textContent = '工程工作台';
@@ -149,10 +97,10 @@ const bridge: Bridge = {
       if (stopped) return;
       const now = ms / 1000;
       try {
-        if (opening) {
+        {
           const time = now - start + 1.76;
           if (time >= 35 || (time >= 21.9 && (!ready || failed))) {
-            report(0, 'end');
+            end();
             return;
           }
           audio.updateBoot(time);
@@ -185,34 +133,14 @@ const bridge: Bridge = {
             const current = scene;
             overlay.render(current.decryptionFrame, (x, y) => current.projectCard(x, y), true);
           }
-        } else if (ready && scene) {
-          scene.update(now);
-          if (scene.detailVisibility === 1 && scene.decryptionFrame.phase === 'clear') stage.dataset.inspected = 'true';
-          const current = scene;
-          overlay.render(current.decryptionFrame, (x, y) => current.projectCard(x, y), false);
         }
         frame = requestAnimationFrame(tick);
       } catch (e) {
         console.warn(e);
-        report(0, opening ? 'end' : 'fallback');
+        end();
       }
     }
     frame = requestAnimationFrame(tick);
-  },
-  step(axis, direction) {
-    if (!ready) return;
-    const { lane } = fileLocation(selected),
-      files = columnFiles(lane);
-    select(
-      axis === 'lane'
-        ? memory[wrap(lane + direction, archiveColumns.length)]
-        : files[wrap(files.indexOf(selected) + direction, files.length)],
-      { axis, direction },
-    );
-  },
-  focusCard(detail) {
-    delete stage.dataset.inspected;
-    if (ready) scene?.setMode(detail ? 'detail' : 'archive');
   },
   stop() {
     stopped = true;
@@ -225,6 +153,8 @@ const bridge: Bridge = {
 window.terminal = bridge;
 window.addEventListener('pagehide', bridge.stop);
 window.addEventListener('keydown', (e) => {
-  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Escape', 'Enter'].includes(e.key))
-    parent.dispatchEvent(new KeyboardEvent('keydown', { key: e.key }));
+  if (e.key === 'Escape')
+    parent.document
+      .querySelector<HTMLDialogElement>('dialog.glass')
+      ?.dispatchEvent(new Event('cancel', { cancelable: true }));
 });
