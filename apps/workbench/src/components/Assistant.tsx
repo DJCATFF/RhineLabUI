@@ -165,7 +165,12 @@ export function Assistant({
             : (result as {
                 answer: string;
                 suggestions: string[];
-                trial?: { fields: Record<string, string>; continuation: boolean };
+                trial?: {
+                  fields: Record<string, string>;
+                  continuation: boolean;
+                  kind?: TrialNote['kind'];
+                  replace?: boolean;
+                };
               });
         chat((prev) => {
           const last = prev[prev.length - 1]?.trial;
@@ -493,8 +498,8 @@ export function Assistant({
           <section className="chat-log" aria-live="polite">
             {!turns.length && (
               <>
-                <h2>今天想整理什么？</h2>
-                <p>直接说说今天的进展，或拖入文件。需要技术分析时，告诉我想算什么、比较什么。</p>
+                <h2>今天有什么进展？</h2>
+                <p>直接说拜访、试验或待办，我来整理。也可以拖入文件，或选中资料后右键添加。</p>
               </>
             )}
             {turns.map((t, i) => (
@@ -514,6 +519,7 @@ export function Assistant({
                   <ChatTrial
                     note={t.trial}
                     open={openTrial}
+                    openWork={openWork}
                     locked={busy}
                     saving={wait}
                     change={(trial) =>

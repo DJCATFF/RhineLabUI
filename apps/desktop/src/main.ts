@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, protocol, shell, utilityProcess } from "electron";
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import { libraryPath, openLibrary } from "./library/db";
@@ -42,6 +42,15 @@ import {
 } from "./library/store";
 
 let win: BrowserWindow | null = null;
+
+// Keep the existing development library and its encryption keys on first install.
+// Never override an explicit test profile or an established packaged library.
+if (app.isPackaged && !app.commandLine.hasSwitch("user-data-dir")) {
+  const existing = path.join(app.getPath("appData"), "rhine-desk");
+  if (!existsSync(libraryPath()) && existsSync(path.join(existing, "rhine", "library.db"))) {
+    app.setPath("userData", existing);
+  }
+}
 
 const WORKBENCH_HOST = "workbench";
 const WORKBENCH_DIR = process.env.RHINE_WORKBENCH_DIR ?? path.join(app.getAppPath(), "..", "workbench", "dist");

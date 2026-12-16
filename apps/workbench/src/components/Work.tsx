@@ -53,7 +53,12 @@ function day(s: string) {
   ].join('-');
 }
 function title(r: Item) {
-  return r.data.title || [r.data.customer, r.data.contact].join(' · ');
+  return (
+    r.data.title ||
+    [r.data.customer, r.data.contact].filter(Boolean).join(' · ') ||
+    r.data.body?.slice(0, 50) ||
+    '拜访记录'
+  );
 }
 function due(r: Item) {
   const d = r.data;
@@ -264,6 +269,13 @@ export function Work({
       .map((t) => [t.due, t.code, t.customer, t.title].join('　')),
   ].join('\n');
   const currentTasks = tasks.filter((t) => match([t.code, t.customer, t.title, t.due].join(' ')));
+  const undated = b.items.filter(
+    (r) =>
+      r.kind === 'F' &&
+      !r.data.due &&
+      !['已完成', '已取消'].includes(r.data.status) &&
+      match([r.code, r.data.customer, title(r)].join(' ')),
+  );
   function copy(text: string) {
     navigator.clipboard
       .writeText(text)
@@ -366,7 +378,19 @@ export function Work({
                   <small>{t.customer}</small>
                 </button>
               ))}
-              {!currentTasks.length && '暂无待办'}
+              {undated.map((r) => (
+                <button
+                  key={r.code}
+                  className="dossier-row"
+                  onClick={() => go(r.code)}
+                  aria-pressed={code === r.code}
+                >
+                  <small>未定期限 · {r.code}</small>
+                  <strong>{title(r)}</strong>
+                  <small>{r.data.customer}</small>
+                </button>
+              ))}
+              {!currentTasks.length && !undated.length && '暂无待办'}
             </>
           ) : filter === '周报' ? (
             <>

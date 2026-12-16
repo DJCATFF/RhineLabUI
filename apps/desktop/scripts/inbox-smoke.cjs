@@ -11,6 +11,21 @@ const server = require('node:http').createServer(async (req, res) => {
   for await (const data of req) body += data;
   calls.push(JSON.parse(body));
   const prompt = JSON.parse(calls.at(-1).messages.at(-1).content).用户请求;
+  if (prompt.startsWith('模拟记录')) {
+    const kind = prompt.at(-1);
+    const fields =
+      kind === 'V'
+        ? { customer: '示例电源', body: '讨论样品', follow: '寄样' }
+        : { title: '样品评审' };
+    res.end(
+      JSON.stringify({
+        choices: [
+          { message: { content: '收到。\nAPEX_WORK: ' + JSON.stringify({ kind, ...fields }) } },
+        ],
+      }),
+    );
+    return;
+  }
   if (prompt.startsWith('模拟口述')) {
     const data = prompt.endsWith('开始')
       ? { name: '温升试验', spec: 'TEST 100uF 50V', conditions: '冷板', status: '进行中' }
@@ -63,8 +78,8 @@ const server = require('node:http').createServer(async (req, res) => {
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   for (let i = 0; i < 2; i++) {
     const app = await _electron.launch({
-      executablePath: require('electron'),
-      args: ['--user-data-dir=' + root, resolve(__dirname, '..')],
+      executablePath: process.env.DESK_EXE || require('electron'),
+      args: ['--user-data-dir=' + root, ...(process.env.DESK_EXE ? [] : [resolve(__dirname, '..')])],
     });
     try {
       const p = await app.firstWindow();
@@ -265,12 +280,8 @@ const server = require('node:http').createServer(async (req, res) => {
           await note.locator('summary').waitFor();
           assert.equal(await note.count(), 1);
           if (value === '开始') continue;
-          await note.locator('summary').click();
-          assert.match(await note.getByLabel('条件').inputValue(), /冷板\n环境温度/);
-          if (value === '补充') {
-            await note.getByLabel('项目').fill('验证项目');
-            await note.getByLabel('投入日期').fill('2026-01-01');
-          }
+          assert.equal(await note.getByLabel('项目').isVisible(), false);
+          assert.match(await note.locator('p').innerText(), /冷板\n环境温度/);
           await note.getByText(value === '补充' ? '确认保存' : '确认更新').click();
           await d.getByText(/已保存 · T-002/).waitFor();
         }
@@ -280,11 +291,24 @@ const server = require('node:http').createServer(async (req, res) => {
           window.desk.assistant('trials', { action: 'history', id: 2 }),
         );
         assert.equal(revisions.length, 2);
-        assert.equal(revisions[0].project, '验证项目');
+        assert.equal(revisions[0].project, '');
+        assert.equal(revisions[0].started, '');
         await d.getByText('新对话', { exact: true }).click();
         await d.getByText('历史', { exact: true }).click();
         await d.getByText(/模拟口述开始 · 3 轮/).click();
         await d.getByText(/已保存 · T-002/).waitFor();
+        for (const kind of ['V', 'F', 'B']) {
+          await d.getByText('新对话', { exact: true }).click();
+          await compose.fill('模拟记录' + kind);
+          await compose.press('Enter');
+          await note.getByText('确认保存').click();
+          await d.getByText(new RegExp('已保存 · ' + kind + '-')).waitFor();
+          if (kind === 'V') await d.getByText(/查看跟进 · F-/).waitFor();
+        }
+        const records = await p.evaluate(() => window.desk.assistant('work', { action: 'list' }));
+        const follow = records.items.find((r) => r.data.title === '寄样');
+        assert.equal(follow.data.due, '');
+        assert.equal(records.items.find((r) => r.code === follow.data.visit).data.body, '讨论样品');
         await d.getByText('新对话', { exact: true }).click();
         await p.keyboard.press('Escape');
         await p.locator('.sidebar').getByText('工作邮箱', { exact: true }).click();

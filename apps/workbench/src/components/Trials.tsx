@@ -25,7 +25,7 @@ type Draft = Record<Field, string> & { dossier: string; origin?: string };
 type Trial = Draft & { id: number; version: number; updated: string };
 export type TrialStart = { id?: number; seed?: Partial<Draft> };
 const keys = Object.keys(labels) as Field[];
-const stages = ['计划中', '进行中', '暂停', '已完成', '已终止'];
+const stages = ['计划中', '进行中', '暂停', '已完成', '已终止', '待确认'];
 function blank(seed?: Partial<Draft>) {
   return {
     ...Object.fromEntries(keys.map((k) => [k, ''])),
@@ -203,7 +203,7 @@ export function Trials({
                 : null}
           {[...groups].map(([key, items]) => (
             <div key={key}>
-              <h3>{items[0].project}</h3>
+              <h3>{items[0].project || '未分组试验'}</h3>
               <small>
                 {items[0].customer || '内部项目'} · {items.length} 项
               </small>

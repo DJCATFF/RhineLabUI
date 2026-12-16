@@ -142,18 +142,68 @@ function source(db: DatabaseSync, s: string) {
   if (!row) throw Error('资料不存在或已在回收站');
   return row;
 }
-export function work(
-  db: DatabaseSync,
-  p: {
-    action: string;
-    kind: Kind;
-    code?: string;
-    version?: number;
-    data: Fields;
-    from?: string;
-    to?: string;
-  },
-) {
+type WorkInput = {
+  action: string;
+  quick?: boolean;
+  followCode?: string;
+  followVersion?: number;
+  kind: Kind;
+  code?: string;
+  version?: number;
+  data: Fields;
+  from?: string;
+  to?: string;
+};
+export function work(db: DatabaseSync, p: WorkInput) {
+  if (p.action === 'capture') {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const item = saveRecord(db, { ...p, quick: true, action: 'save' });
+      let follow: RecordItem | undefined;
+      if (p.kind === 'V' && p.data.follow?.trim()) {
+        const previous = p.followCode
+          ? db
+              .prepare('SELECT * FROM work_versions WHERE code=? ORDER BY version DESC LIMIT 1')
+              .get(p.followCode)
+          : undefined;
+        const prior = previous ? decode(previous) : undefined;
+        if (
+          p.followCode &&
+          (!prior || prior.version !== p.followVersion || prior.data.visit !== item.code)
+        )
+          throw Error('关联跟进已经变化，请在工作记录中核对');
+        const data = {
+          ...prior?.data,
+          visit: item.code,
+          customer: item.data.customer,
+          project: item.data.project,
+          spec: item.data.spec,
+          title: p.data.follow,
+          due: p.data.due || '',
+          owner: p.data.owner || '',
+          status: prior?.data.status || '待处理',
+        };
+        follow = saveRecord(db, {
+          action: 'save',
+          quick: true,
+          kind: 'F',
+          data,
+          code: prior?.code,
+          version: prior?.version,
+        });
+      }
+      db.exec('COMMIT');
+      return {
+        code: item.code,
+        version: item.version,
+        followCode: follow?.code,
+        followVersion: follow?.version,
+      };
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
   if (p.action === 'enableAlerts' || p.action === 'disableAlerts') {
     db.prepare('UPDATE work_alerts SET enabled=? WHERE id=1').run(
       p.action === 'enableAlerts' ? 1 : 0,
@@ -193,6 +243,9 @@ export function work(
       .all(p.code)
       .map(decode);
   if (p.action === 'source' && p.code) return source(db, p.code);
+  return saveRecord(db, p);
+}
+function saveRecord(db: DatabaseSync, p: WorkInput): RecordItem {
   if (p.action !== 'save' || !Object.hasOwn(definitions, p.kind) || !p.data)
     throw Error('未知操作');
   const def = definitions[p.kind];
@@ -206,11 +259,13 @@ export function work(
       throw Error('内容过长或格式错误');
     data[key] = value.trim();
   }
-  if (def.required.some((k) => !data[k])) throw Error('请填写所有必填项');
+  if (!p.quick && def.required.some((k) => !data[k])) throw Error('请填写所有必填项');
   if ('stages' in def && !def.stages.includes(data.status)) throw Error('状态无效');
   if ([data.date, data.due].some((s) => s && !validDate(s))) throw Error('请检查日期');
-  if (p.kind === 'B' && data.status !== '草稿' && !data.date) throw Error('请填写宣导日期');
-  if (data.status === '已完成' && !data.feedback) throw Error('完成前请填写处理结果与反馈');
+  if (!p.quick && p.kind === 'B' && data.status !== '草稿' && !data.date)
+    throw Error('请填写宣导日期');
+  if (!p.quick && data.status === '已完成' && !data.feedback)
+    throw Error('完成前请填写处理结果与反馈');
   const previous = p.code
     ? db
         .prepare('SELECT * FROM work_versions WHERE code=? ORDER BY version DESC LIMIT 1')
@@ -252,7 +307,10 @@ export function work(
   )
     throw Error('客户与已关联试验不一致');
   const json = JSON.stringify(data);
-  if (previous?.data === json) throw Error('尚未修改记录');
+  if (previous?.data === json) {
+    if (p.quick) return decode(previous);
+    throw Error('尚未修改记录');
+  }
   const code =
     p.code ??
     p.kind +

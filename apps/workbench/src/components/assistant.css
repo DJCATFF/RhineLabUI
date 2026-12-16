@@ -163,7 +163,13 @@
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+.fae .trial-note p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .fae .trial-note summary {
+  cursor: pointer;
+  margin-bottom: 8px;
   color: var(--accent);
   font-size: 14px;
   font-weight: 600;

@@ -48,7 +48,7 @@ function date(value: string) {
 }
 export function trials(
   db: DatabaseSync,
-  p: { action: string; id?: number; version?: number; data?: Data },
+  p: { action: string; id?: number; version?: number; data?: Data; quick?: boolean },
 ) {
   if (p.action === 'list') return currentTrials(db);
   if (p.action === 'history' && p.id && Number.isSafeInteger(p.id))
@@ -63,8 +63,9 @@ export function trials(
     if (typeof value !== 'string' || value.length > 2000) throw Error('单项最多 2000 字');
     data[key] = value.trim();
   }
-  if (!data.name || !data.project || !data.spec) throw Error('请填写项目、试验名称和规格');
-  if (!['计划中', '进行中', '暂停', '已完成', '已终止'].includes(data.status))
+  if (!p.quick && (!data.name || !data.project || !data.spec))
+    throw Error('请填写项目、试验名称和规格');
+  if (!['待确认', '计划中', '进行中', '暂停', '已完成', '已终止'].includes(data.status))
     throw Error('状态无效');
   if (
     (data.started && !date(data.started)) ||
@@ -72,9 +73,9 @@ export function trials(
     (data.started && data.due && data.started > data.due)
   )
     throw Error('请核对投入日期和预计完成日期');
-  if (['进行中', '已完成'].includes(data.status) && !data.started)
+  if (!p.quick && ['进行中', '已完成'].includes(data.status) && !data.started)
     throw Error('请填写实际投入日期');
-  if (data.status === '已完成' && !data.result) throw Error('完成前请填写试验结果');
+  if (!p.quick && data.status === '已完成' && !data.result) throw Error('完成前请填写试验结果');
   if (data.dossier && !db.prepare('SELECT id FROM dossiers WHERE id=?').get(data.dossier))
     throw Error('关联档案不存在');
   if (data.origin) {
