@@ -26,7 +26,19 @@ function pdfjsWasm(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), pdfjsWasm()],
+  define:{__RHINE_MODELS__:'{}',__RHINE_NOVECENTO__:'false'},
+  plugins: [react(), pdfjsWasm(),{
+    name:'desktop-terminal',
+    load(id){
+      if(id.replaceAll('\\','/').endsWith('/src/style.css'))
+        return readFileSync(id,'utf8').replace('@import "./fonts.css";','');
+    },
+    generateBundle(){
+      for(const fileName of ['assets/archive-cassette.glb','assets/boot-lettering-notice.txt','audio/atmosphere.ogg','audio/motif.ogg','audio/pulse.ogg']){
+        this.emitFile({type:'asset',fileName,source:readFileSync(resolve(__dirname,'../../public',fileName))});
+      }
+    }
+  }],
   base: "/",
   server: {
     port: 5174,
@@ -39,6 +51,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: resolve(__dirname, "index.html"),
+        terminal:resolve(__dirname,"terminal.html"),
         probe: resolve(__dirname, "probe.html"),
       },
     },

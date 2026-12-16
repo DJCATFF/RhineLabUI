@@ -57,6 +57,8 @@ const WORKBENCH_DIR = process.env.RHINE_WORKBENCH_DIR ?? path.join(app.getAppPat
 const DEV_URL = process.env.RHINE_DEV_URL ?? null;
 
 const MIME: Record<string, string> = {
+  ".glb": "model/gltf-binary",
+  ".ogg": "audio/ogg",
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",

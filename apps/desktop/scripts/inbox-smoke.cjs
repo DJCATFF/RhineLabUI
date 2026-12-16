@@ -92,6 +92,7 @@ const server = require('node:http').createServer(async (req, res) => {
     const app = await _electron.launch({
       executablePath: process.env.DESK_EXE || require('electron'),
       args: [
+        '--mute-audio',
         '--user-data-dir=' + root,
         ...(process.env.DESK_EXE ? [] : [resolve(__dirname, '..')]),
       ],
@@ -101,6 +102,7 @@ const server = require('node:http').createServer(async (req, res) => {
       p.setDefaultTimeout(12000);
       const click = (text) => p.getByText(text, { exact: true }).first().click();
       await p.locator('.apex-home').waitFor();
+      if (await p.locator('dialog.glass.boot').count()) await click('跳过开机');
       if (i === 2) {
         const home = p.getByLabel('向主助手提问');
         await home.fill('甲客户反馈温升偏高。以后对比要测漏电流。');
@@ -129,7 +131,37 @@ const server = require('node:http').createServer(async (req, res) => {
         await desk.getByText('对话存档', { exact: true }).click();
         await desk.locator('input[type=search]').fill('模拟口述开始');
         await desk.locator('.journal summary').filter({ hasText: '模拟口述开始' }).waitFor();
-        await p.keyboard.press('Escape');
+        const array = async () => {
+          await click('三维档案');
+          await p.getByText(/拖动浏览/).waitFor();
+        };
+        await array();
+        const topic = await p.locator('.glass-info h2').innerText();
+        assert.match(topic, /漏电流|甲客户/);
+        await click('抽取查看');
+        await p
+          .frameLocator('iframe')
+          .locator('#stage[data-inspected=true]')
+          .waitFor({ timeout: 30000 });
+        if (process.env.DESK_SHOTS)
+          await p.screenshot({ path: 'apps/desktop/release/desk-topic.png', scale: 'css' });
+        await p.getByText(/查看专题/).click();
+        await p.waitForFunction(
+          (t) => document.querySelector('main.fae input[type=search]')?.value === t,
+          topic,
+        );
+        await array();
+        await p.locator('.glass-bottom').getByText('资料', { exact: true }).click();
+        await p.getByText('添加到对话', { exact: true }).click();
+        await desk.locator('.pinned').first().waitFor();
+        await array();
+        await p.locator('.glass-bottom').getByText('资料', { exact: true }).click();
+        await p
+          .locator('.glass-info')
+          .getByText(/阅读资料/)
+          .click();
+        await p.locator('.reader-main').waitFor();
+        await p.getByLabel('关闭阅读').click();
         continue;
       }
       await click('智能收件箱');

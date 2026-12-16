@@ -13,6 +13,7 @@ import {
 } from "./Icons";
 
 interface SidebarProps {
+  terminal?:(s:'array'|'settings')=>void;
   home?:boolean;
   onHome?:()=>void;
   onMail?:()=>void;
@@ -56,6 +57,7 @@ function NavRow({
 }
 
 export function Sidebar({
+  terminal,
   home,onHome,
   onMail,
   onWork,dueCount,
@@ -94,6 +96,7 @@ export function Sidebar({
       <nav className="nav-scroll">
         {onHome&&<NavRow active={!!home} icon={<span>◈</span>} label="FAE 助手" onClick={onHome}/>}
         <div id="chat-rail" hidden={!home}/>
+        {terminal&&<NavRow active={false} icon={<span>◇</span>} label="三维档案" onClick={()=>terminal('array')}/>}
         {onMail&&<NavRow active={false} icon={<IconInbox />} label="工作邮箱" onClick={onMail}/>}
         {onWork && <NavRow active={false} icon={<IconClock />} label="FAE 工作记录" count={dueCount} onClick={onWork}/>}
         {onTrials && <NavRow active={false} icon={<IconClock />} label="工程项目与试验" onClick={onTrials} />}
@@ -211,6 +214,7 @@ export function Sidebar({
           count={facets?.trash}
           onClick={() => onSelect({ kind: "trash" })}
         />
+        {terminal&&<NavRow active={false} icon={<span>◷</span>} label="开机与声音" onClick={()=>terminal('settings')}/>}
         <div className="nav-index">
           <span className="nav-index-text" title="搜索索引状态">
             {indexStatus

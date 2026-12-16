@@ -500,7 +500,7 @@ export function Assistant({
       </header>
       {error && <p role="alert">{error}</p>}
       {tab === '整理' ? (
-        <Journal
+        <Journal key={topic}
           start={topic}
           removed={(id) => mark(id, true)}
           attach={(s) => {

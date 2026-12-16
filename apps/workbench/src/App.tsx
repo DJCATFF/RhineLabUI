@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "./components/Sidebar";
+import { Glass,initialScreen,useTerminalSound } from "./components/Glass";
 
 import { Assistant } from "./components/Assistant";
 import { Mail } from "./components/Mail";
@@ -41,6 +42,8 @@ const PHASE_LABEL: Record<string, string> = {
 };
 
 export function App() {
+  const [screen,setScreen]=useState(initialScreen);
+  useTerminalSound();
   const [network,setNetwork]=useState<string|null>(null);
   const [trial,setTrial]=useState<TrialStart|null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -573,7 +576,16 @@ export function App() {
       {work&&<Work start={work} close={()=>setWork(null)} trial={s=>{setWork(null);setTrial(s)}} source={id=>{setWork(null);openSource(id)}}/>}
       {trial && <Trials start={trial} close={()=>setTrial(null)} openWork={openWork} linked={schedule.book.data?.items??[]} network={id=>{setTrial(null);setNetwork(id)}}/>}
       {network!==null && <Network initial={network} close={()=>setNetwork(null)} openSource={openSource} startTrial={seed=>{setNetwork(null);setTrial({seed})}} openTrial={id=>{setNetwork(null);setTrial({id})}} visits={(customer,create)=>{setNetwork(null);setWork(create?{kind:'V',seed:{customer}}:{customer})}}/>}
+      {screen&&<Glass key={screen} screen={screen} setScreen={setScreen} open={(card,chat)=>{
+        if(card.file){
+          if(chat)askAbout({ids:[card.file.id]});
+          else {openSource(card.file.id);openReader(card.file)}
+        }else if(card.column==='知识专题'){
+          setHome(true);transfer({journal:card.id});
+        }else setNetwork(card.id)
+      }}/>}
       <Sidebar
+        terminal={window.desk?.assistant?setScreen:undefined}
         home={home} onHome={window.desk?.assistant?()=>setHome(true):undefined}
         onMail={window.desk?.assistant ? ()=>setMailOpen(true) : undefined}
         onWork={window.desk?.assistant ? ()=>setWork({}) : undefined}
