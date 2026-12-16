@@ -49,6 +49,10 @@
   background: var(--accent);
   color: white;
 }
+.fae button.citation {
+  padding: 0 4px;
+  text-decoration: underline;
+}
 .fae button:disabled {
   opacity: 0.5;
   cursor: default;

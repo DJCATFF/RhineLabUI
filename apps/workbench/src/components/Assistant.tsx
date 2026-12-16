@@ -1,11 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { memoryIndex } from '../memory-search';
+import { api } from '../api';
 import type { ResourceDetail } from '../types';
 import './assistant.css';
 
 type Memory = { id: string; body: string; updated: string };
 type State = { base: string; model: string; hasKey: boolean; memories: Memory[] };
-type Turn = { role: 'assistant' | 'user'; content: string; suggestions?: string[] };
+type Source = { id: string; code: string; title: string; links: string[]; excerpt: string };
+type Turn = {
+  role: 'assistant' | 'user';
+  content: string;
+  suggestions?: string[];
+  sources?: Source[];
+};
+function preview(s: Source) {
+  return <p>{[...s.links, s.excerpt || '无可用正文'].join('\n')}</p>;
+}
 const templates = {
   拜访纪要: '请整理拜访日期、客户、对象、需求、承诺和跟进期限。未知项列为待确认。\n',
   试验对比:
@@ -18,10 +28,12 @@ export function Assistant({
   open,
   close,
   resource,
+  openSource,
 }: {
   open: boolean;
   close: () => void;
   resource?: ResourceDetail | null;
+  openSource: (id: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
     end = useRef<HTMLDivElement>(null);
@@ -36,6 +48,35 @@ export function Assistant({
     [notes, pick] = useState<string[]>([]);
   const [suggest, enableSuggestions] = useState(true);
   const [candidate, selectCandidate] = useState('');
+  const [found, setFound] = useState<{ query: string; rows: Source[]; failed?: boolean }>();
+  const [excluded, exclude] = useState<string[]>([]);
+  const query = open && tab === '对话' ? prompt.trim() : '';
+  useEffect(() => {
+    setFound(undefined);
+    if (!query) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      window
+        .desk!.assistant('retrieve', { prompt: query })
+        .then((rows) => {
+          if (active) setFound({ query, rows: rows as Source[] });
+        })
+        .catch(() => {
+          if (active) setFound({ query, rows: [], failed: true });
+        });
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
+  const rows = found?.query === query ? found.rows : [];
+  const selected = rows.filter((s) => !excluded.includes(s.id));
+  async function visit(s: Source) {
+    const current = await api.get(s.id).catch(() => null);
+    if (!current || current.deletedAt) fail('来源已移除或无法打开，可展开本轮摘录核对。');
+    else openSource(s.id);
+  }
   const find = useMemo(() => memoryIndex(state.memories), [state.memories]);
   const matches = useMemo(() => find(prompt), [find, prompt]);
   const dismiss = (quote: string) =>
@@ -47,6 +88,7 @@ export function Assistant({
     [model, name] = useState(''),
     [key, token] = useState('');
   const reset = () => {
+    exclude([]);
     selectCandidate('');
     edit('');
     write('');
@@ -56,7 +98,7 @@ export function Assistant({
     ask('');
     fail('');
   };
-  async function run(action: string, input?: unknown) {
+  async function run(action: string, input?: unknown, sources?: Source[]) {
     wait(true);
     fail('');
     try {
@@ -72,10 +114,12 @@ export function Assistant({
           {
             role: 'assistant',
             content: reply.answer,
+            sources,
             suggestions: reply.suggestions.filter((q) => !state.memories.some((m) => m.body === q)),
           },
         ]);
         ask('');
+        exclude([]);
         attach('');
         pick([]);
       } else {
@@ -278,14 +322,48 @@ export function Assistant({
               <>
                 <h2>今天想整理什么？</h2>
                 <p>
-                  输入客户、规格或主题可查找本地记忆，点击后才会附带。对话仅在本次运行期间保留。
+                  输入客户、规格或试验编号，自动检索本地档案和历史原文。选择引用发送后，当前服务会收到所选资料的标题、关联和摘录。对话仅在本次运行期间保留。
                 </p>
               </>
             )}
             {turns.map((t, i) => (
               <article key={i}>
                 <small>{t.role === 'user' ? '我' : 'FAE 助手'}</small>
-                <p>{t.content}</p>
+                <p>
+                  {t.content.split(/(\[D-\d+\])/g).map((part, j) => {
+                    const s = t.sources?.find((s) => part === '[' + s.code + ']');
+                    return s ? (
+                      <button
+                        className="citation"
+                        key={j}
+                        title={s.title}
+                        onClick={() => void visit(s)}
+                      >
+                        {part}
+                      </button>
+                    ) : (
+                      part
+                    );
+                  })}
+                </p>
+                {t.sources?.length ? (
+                  <>
+                    {!t.sources.some((s) => t.content.includes('[' + s.code + ']')) && (
+                      <small>模型未标注有效来源，请对照原文核实。</small>
+                    )}
+                    <details>
+                      <summary>本轮提供的资料 · {t.sources.length} 份</summary>
+                      {t.sources.map((s) => (
+                        <div key={s.id}>
+                          <button onClick={() => void visit(s)}>
+                            {s.code} · {s.title}
+                          </button>
+                          {preview(s)}
+                        </div>
+                      ))}
+                    </details>
+                  </>
+                ) : null}
                 <button
                   disabled={busy}
                   onClick={() => {
@@ -412,8 +490,70 @@ export function Assistant({
               onChange={(e) => ask(e.target.value)}
               placeholder="输入问题或粘贴工作记录…"
             />
+            {query &&
+              (rows.length ? (
+                <details>
+                  <summary>
+                    工程知识网络 · 已选 {selected.length}/{rows.length} 份 · 展开核对发送内容
+                  </summary>
+                  {rows.map((s) => (
+                    <div key={s.id}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          disabled={busy}
+                          checked={!excluded.includes(s.id)}
+                          onChange={(e) =>
+                            exclude(
+                              e.target.checked
+                                ? excluded.filter((id) => id !== s.id)
+                                : [...excluded, s.id],
+                            )
+                          }
+                        />{' '}
+                        {s.code} · {s.title}
+                      </label>
+                      {preview(s)}
+                    </div>
+                  ))}
+                </details>
+              ) : (
+                <div>
+                  <small>
+                    {found?.query !== query
+                      ? '正在检索本地资料…'
+                      : found.failed
+                        ? '检索失败，可直接提问'
+                        : '未找到匹配的工程资料'}
+                  </small>
+                </div>
+              ))}
+            {selected.length > 0 && (
+              <button
+                className="send"
+                disabled={busy || !state.base}
+                onClick={() =>
+                  void run(
+                    'ask',
+                    {
+                      base: state.base,
+                      model: state.model,
+                      prompt,
+                      suggest,
+                      history,
+                      notes,
+                      excerpt,
+                      sources: selected,
+                    },
+                    selected,
+                  )
+                }
+              >
+                引用 {selected.length} 份资料并发送
+              </button>
+            )}
             <button
-              className="send"
+              className={selected.length ? '' : 'send'}
               disabled={busy || !state.base || !prompt.trim()}
               onClick={() =>
                 void run('ask', {
@@ -427,7 +567,7 @@ export function Assistant({
                 })
               }
             >
-              发送给当前服务 ↗
+              {query ? '不附检索资料发送' : '发送给当前服务 ↗'}
             </button>
           </footer>
         </>

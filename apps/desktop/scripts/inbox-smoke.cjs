@@ -10,6 +10,12 @@ const server = require('node:http').createServer(async (req, res) => {
   let body = '';
   for await (const data of req) body += data;
   calls.push(JSON.parse(body));
+  if (JSON.parse(calls.at(-1).messages.at(-1).content).工程资料) {
+    res.end(
+      JSON.stringify({ choices: [{ message: { content: '高温负荷 105℃ [D-001] [D-999]' } }] }),
+    );
+    return;
+  }
   const result = {
     category: '试验报告',
     summary: '验证寿命性能',
@@ -108,6 +114,26 @@ const server = require('node:http').createServer(async (req, res) => {
       await panel.locator('h2').filter({ hasText: '示例电源' }).waitFor();
       assert.equal(calls.length, 4);
       assert.ok(!JSON.stringify(calls).includes('工程记录'));
+      if (i) {
+        await p.keyboard.press('Escape');
+        await click('FAE 助手');
+        const d = p.locator('dialog.fae');
+        await d.locator('footer textarea').last().fill('示例电源 470uF/450V 做过哪些试验？');
+        const send = d.getByText('引用 1 份资料并发送', { exact: true });
+        await send.waitFor();
+        assert.equal(calls.length, 4);
+        await send.click();
+        await d
+          .locator('article')
+          .getByText(/未核实引用/)
+          .waitFor();
+        const sent = JSON.parse(calls.at(-1).messages.at(-1).content);
+        assert.equal(sent.工程资料[0].编号, 'D-001');
+        assert.doesNotMatch(JSON.stringify(sent), /第一批样品待核对/);
+        await d.locator('.citation').click();
+        await d.waitFor({ state: 'hidden' });
+        await p.locator('.source-links button').filter({ hasText: '示例电源' }).waitFor();
+      }
     } catch (e) {
       console.log((await pText(app)).slice(0, 600));
       throw e;

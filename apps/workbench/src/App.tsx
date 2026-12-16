@@ -539,14 +539,15 @@ export function App() {
     ? `正在抽取 ${jobs.current.title}${jobs.current.pageTotal > 1 ? ` · 第 ${jobs.current.pages} / ${jobs.current.pageTotal} 页` : ""}`
     : null;
   const showJobs = Boolean(jobs && (jobsActive > 0 || jobs.failed > 0));
+  const openSource = (id:string) => {
+    setNetwork(null);setAssistantOpen(false);setSearchInput("");setSearch("");
+    setWorkspace(current=>({...current,view:{kind:"all"},search:"",kinds:[],selectedId:id,detailOpen:true}));
+  };
 
   return (
     <div className={`app${workspace.detailOpen ? " with-detail" : ""}`} onDragOver={e=>e.preventDefault()} onDrop={e=>e.preventDefault()}>
-      {window.desk?.assistant && <Assistant open={assistantOpen} close={() => setAssistantOpen(false)} resource={detailQuery.data} />}
-      {network!==null && <Network initial={network} close={()=>setNetwork(null)} openSource={id=>{
-        setNetwork(null);setSearchInput("");setSearch("");
-        setWorkspace(current=>({...current,view:{kind:"all"},search:"",kinds:[],selectedId:id,detailOpen:true}));
-      }}/>}
+      {window.desk?.assistant && <Assistant open={assistantOpen} close={() => setAssistantOpen(false)} resource={detailQuery.data} openSource={openSource} />}
+      {network!==null && <Network initial={network} close={()=>setNetwork(null)} openSource={openSource}/>}
       <Sidebar
         onNetwork={window.desk?.assistant ? ()=>setNetwork("") : undefined}
         onAssistant={window.desk?.assistant ? () => setAssistantOpen(true) : undefined}
