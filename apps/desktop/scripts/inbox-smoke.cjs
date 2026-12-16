@@ -11,6 +11,10 @@ const server = require('node:http').createServer(async (req, res) => {
   for await (const data of req) body += data;
   calls.push(JSON.parse(body));
   if (JSON.parse(calls.at(-1).messages.at(-1).content).工程资料) {
+    if (JSON.parse(calls.at(-1).messages.at(-1).content).工程资料[0].编号 === 'V-001') {
+      res.end(JSON.stringify({ choices: [{ message: { content: '验证纹波 [V-001]' } }] }));
+      return;
+    }
     const ledger = JSON.parse(calls.at(-1).messages.at(-1).content).工程资料[0].编号 === 'T-001';
     res.end(
       JSON.stringify({
@@ -163,6 +167,58 @@ const server = require('node:http').createServer(async (req, res) => {
         await panel.locator('h2').filter({ hasText: '示例电源' }).waitFor();
         await panel.getByText(/T-001 · EXP-05/).click();
         await ledger.locator('summary').nth(1).waitFor();
+        await ledger.getByText('查看关联档案 ↗').click();
+        await panel.getByText('登记拜访').click();
+        const w = p.locator('dialog.work');
+        const field = (label) => w.getByLabel(label, { exact: true });
+        assert.equal(await field('客户').inputValue(), '示例电源');
+        await field('拜访对象').fill('陈工');
+        await field('拜访内容').fill('验证纹波');
+        await field('双方承诺').fill('寄样');
+        await field('来源资料编号').fill('D-001');
+        await field('关联试验').selectOption('T-001');
+        await w.getByText('保存拜访').click();
+        await w.getByText('新增跟进').click();
+        assert.equal(await field('跟进事项').inputValue(), '寄样');
+        await field('截止日期').fill('2025-01-01');
+        await w.getByText('保存跟进').click();
+        await w.getByText('查看拜访 ↗').waitFor();
+        await w.getByText('日程', { exact: true }).click();
+        await w.locator('.dossier-row').filter({ hasText: '已逾期' }).click();
+        await w.getByText('编辑记录').click();
+        await field('跟进状态').selectOption('已完成');
+        await field('处理结果与反馈').fill('样品已送达');
+        await w.getByText('保存跟进').click();
+        await w.locator('summary').nth(1).waitFor();
+        await w.getByText('＋ 技术宣导').click();
+        await field('宣导主题').fill('电源架构');
+        await field('未来架构').fill('架构草案');
+        await w.getByText('保存技术宣导').click();
+        await w.getByText('编辑记录').waitFor();
+        await w.getByText('周报', { exact: true }).click();
+        await w.locator('.work-text').filter({ hasText: '样品已送达' }).waitFor();
+        await p.keyboard.press('Escape');
+        await p.locator('.sidebar').getByText('FAE 助手').click();
+        await d.locator('footer textarea').last().fill('V-001 拜访内容？');
+        await send.click();
+        await d.locator('.citation').filter({ hasText: 'V-001' }).click();
+        await w.getByText('新增跟进').waitFor();
+        await w.getByText('查看原资料 ↗').click();
+        await w.waitFor({ state: 'hidden' });
+        await click('起草拜访');
+        assert.equal(await field('拜访内容').inputValue(), '验证寿命性能');
+        assert.equal(await field('来源资料编号').inputValue(), 'D-001');
+        await p.keyboard.press('Escape');
+        await p.locator('.sidebar').getByText('FAE 助手').click();
+        await d
+          .getByText(/转为工作草稿/)
+          .last()
+          .click();
+        await d.getByText('宣导草稿', { exact: true }).last().click();
+        assert.match(await field('宣导提纲与资料依据').inputValue(), /验证纹波/);
+        await p.keyboard.press('Escape');
+        const saved = await p.evaluate(() => window.desk.assistant('work', { action: 'list' }));
+        assert.equal(saved.items.length, 3);
       }
     } catch (e) {
       console.log((await pText(app)).slice(0, 600));
@@ -171,7 +227,9 @@ const server = require('node:http').createServer(async (req, res) => {
       await app.close();
     }
   }
-  console.log('PASS: native drop, retry, grounded fields, tags, duplicate, restart');
+  console.log(
+    'PASS: drop, restart, trials, visits, follow-up, briefing, weekly report, citations, drafts',
+  );
 })()
   .catch((e) => {
     console.error(e);

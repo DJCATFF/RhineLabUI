@@ -21,7 +21,7 @@ const labels = {
   next: '下一步改善方向',
 };
 type Field = keyof typeof labels;
-type Draft = Record<Field, string> & { dossier: string };
+type Draft = Record<Field, string> & { dossier: string; origin?: string };
 type Trial = Draft & { id: number; version: number; updated: string };
 export type TrialStart = { id?: number; seed?: Partial<Draft> };
 const keys = Object.keys(labels) as Field[];
@@ -56,10 +56,14 @@ export function Trials({
   start,
   close,
   network,
+  openWork,
+  linked,
 }: {
   start: TrialStart;
   close: () => void;
   network: (id: string) => void;
+  openWork: (code: string) => void;
+  linked: { code: string; data: Record<string, string> }[];
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -316,6 +320,13 @@ export function Trials({
                 </button>
               )}
               {details(row)}
+              {linked
+                .filter((r) => r.code === row.origin || r.data.trial === number(row.id))
+                .map((r) => (
+                  <button key={r.code} className="btn" onClick={() => openWork(r.code)}>
+                    {r.code} · {r.data.title || r.data.customer} ↗
+                  </button>
+                ))}
               <h3>版本记录</h3>
               {history.data?.map((t) => (
                 <details key={t.version}>

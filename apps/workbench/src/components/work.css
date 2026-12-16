@@ -1,0 +1,28 @@
+.work .create-work {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.work .wide {
+  grid-column: 1/-1;
+}
+.work .work-text {
+  white-space: pre-wrap;
+  user-select: text;
+  line-height: 2;
+  margin: 16px 0;
+}
+.work .trial-fields select {
+  max-width: 100%;
+}
+.work .trial-fields label {
+  min-width: 0;
+}
+.work .dossier-row {
+  margin-top: 6px;
+}
+.work [role='status'] {
+  color: var(--accent);
+  font-weight: 600;
+}

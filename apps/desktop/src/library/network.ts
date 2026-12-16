@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { initTrials } from './trials';
+import { initWork } from './work';
 
 const fields = ['customers', 'specs', 'experiments'] as const;
 type Kind = (typeof fields)[number];
@@ -21,6 +22,7 @@ export function normalized(kind: Kind, raw: string) {
 
 export function initNetwork(db: DatabaseSync) {
   initTrials(db);
+  initWork(db);
   db.exec(`
  CREATE TABLE IF NOT EXISTS dossiers(
  id TEXT PRIMARY KEY,kind TEXT NOT NULL,identity_key TEXT NOT NULL,label TEXT NOT NULL,

@@ -9,6 +9,8 @@ import { IconClose, IconCollection, IconFolderOpen, IconRead, IconRestore, IconS
 
 interface DetailPanelProps {
   onNetwork:(id:string)=>void;
+  onWork:(kind:'V'|'F'|'B')=>void;
+  relatedWork: {code:string;label:string;open:()=>void}[];
   detail: ResourceDetail | null;
   loading: boolean;
   facets: Facets | undefined;
@@ -240,6 +242,13 @@ export function DetailPanel(props: DetailPanelProps) {
         <section className="block">
           <p className="block-title">摘要</p>
           <Analysis detail={detail}/>
+          {!detail.deletedAt&&window.desk?.assistant&&<div className="source-links">
+            {detail.analysis?.result&&<><p className="block-title">用摘要起草，核对后保存</p>
+              <button className="btn btn-small" onClick={()=>props.onWork('V')}>起草拜访</button>
+              <button className="btn btn-small" onClick={()=>props.onWork('F')}>起草跟进</button>
+              <button className="btn btn-small" onClick={()=>props.onWork('B')}>起草宣导</button></>}
+            {props.relatedWork.map(r=><button key={r.code} className="btn btn-small" onClick={r.open}>{r.code} · {r.label} ↗</button>)}
+          </div>}
           {detail.analysis?.result && !detail.deletedAt && <SourceLinks resource={detail.id} open={props.onNetwork}/>}
         </section>
 

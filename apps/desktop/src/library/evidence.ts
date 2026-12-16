@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { normalized } from './network';
 import { currentTrials } from './trials';
+import { latestWork, describe, deadline, localDay } from './work';
 
 const kinds = { customers: '客户', specs: '规格', experiments: '试验' };
 type Link = { kind: keyof typeof kinds; label: string; quote: string; review: string };
@@ -96,7 +97,74 @@ export function retrieve(db: DatabaseSync, prompt: string) {
     const customer = normalized('specs', t.customer).toLowerCase();
     if (customer && query.includes(customer)) customers.add(customer);
   }
+  const records = latestWork(db);
+  for (const r of records) {
+    const name = normalized('specs', r.data.customer || '').toLowerCase();
+    if (name && query.includes(name)) customers.add(name);
+  }
   const scoped = customers.size > 0;
+  const requested = [...query.matchAll(/\b([vfb])-([0-9]+)\b/g)].map(
+    (m) => m[1].toUpperCase() + '-' + m[2].padStart(3, '0'),
+  );
+  const explicit = requested.length || trialIds.length || numbers.length;
+  const today = localDay();
+  const notes = records
+    .flatMap((r) => {
+      const d = r.data;
+      const direct = requested.includes(r.code);
+      if (explicit && !direct) return [];
+      const name = normalized('specs', d.customer || '').toLowerCase();
+      const text = normalized('specs', Object.values(d).join(' ')).toLowerCase();
+      const due = deadline(r);
+      const kind = { V: '拜访纪要', F: '跟进事项', B: '技术宣导' }[r.kind];
+      const intent = {
+        V: /拜访|纪要|客户需求|会谈/,
+        F: /跟进|待办|承诺|反馈|到期|逾期/,
+        B: /宣导|架构|培训|待办|逾期/,
+      }[r.kind].test(query);
+      const values = new Set(text.match(units));
+      if (
+        !direct &&
+        ((scoped && !customers.has(name)) ||
+          !ratings.every((v) => values.has(v)) ||
+          (codes.length && !codes.some((c) => text.match(trials)?.includes(c))) ||
+          (query.includes('逾期') && (!due || due >= today)) ||
+          (/待办|待跟进|未完成/.test(query) && !due) ||
+          (query.includes('已完成') && d.status !== '已完成') ||
+          (query.includes('今天') && (due || d.date) !== today))
+      )
+        return [];
+      const score = direct
+        ? 500
+        : (intent ? 60 : 0) +
+          (scoped ? 40 : 0) +
+          (ratings.length ? 25 : 0) +
+          terms.filter((t) => text.includes(t)).length * 3;
+      if (!score) return [];
+      const links = [
+        kind + ' · 第 ' + r.version + ' 版',
+        d.visit,
+        d.trial,
+        d.document,
+        due && due < today ? '已逾期' : '',
+      ].filter(Boolean);
+      return [
+        {
+          score,
+          source: {
+            code: r.code,
+            id: r.code,
+            title: (d.title || [d.customer, d.date, d.contact].join(' · ')).slice(0, 240),
+            links,
+            excerpt: describe(r, 350),
+          },
+        },
+      ];
+    })
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.source);
+  if (requested.length && !trialIds.length && !numbers.length) return notes.slice(0, 5);
+  if(!explicit&&/待跟进|未完成的跟进|跟进待办/.test(query))return notes.filter(n=>n.code.startsWith('F-')).slice(0,5);
   const stage = ['计划中', '进行中', '暂停', '已完成', '已终止'].find((s) => query.includes(s));
   const overview =
     /(?:有哪些|最近|目前|当前|汇总|全部|所有|进度|进展)/.test(query) &&
@@ -138,10 +206,13 @@ export function retrieve(db: DatabaseSync, prompt: string) {
         !['已完成', '已终止'].includes(t.status) &&
         new Date(t.due + 'T23:59:59.999') < new Date();
       if (!direct && query.includes('逾期') && !overdue) return [];
+      if (!direct && /待办|未完成/.test(query) && ['已完成', '已终止'].includes(t.status))
+        return [];
+      if (!direct && query.includes('今天') && t.due !== today) return [];
       if (!direct && stage && stage !== t.status) return [];
       const score = direct
         ? 200
-        : (overview || stage ? 1 : 0) +
+        : (overview || stage || (t.due && /待办|到期/.test(query)) ? 1 : 0) +
           (scoped ? 60 : 0) +
           (ratings.length ? 30 : 0) +
           (codes.length ? 45 : 0) +
@@ -185,7 +256,7 @@ export function retrieve(db: DatabaseSync, prompt: string) {
     })
     .sort((a, b) => b.score - a.score)
     .map((t) => t.source);
-  if (trialIds.length && !numbers.length) return trialsFound.slice(0, 5);
+  if (trialIds.length && !numbers.length) return [...notes, ...trialsFound].slice(0, 5);
   if (terms.length) {
     // Mirror the existing per-character Han index. Only title and body are quoted.
     const match = terms
@@ -256,5 +327,13 @@ export function retrieve(db: DatabaseSync, prompt: string) {
     if (result.length === 5) break;
   }
   const take = Math.min(trialsFound.length, Math.max(3, 5 - result.length));
-  return [...trialsFound.slice(0, take), ...result].slice(0, 5);
+  const sources = [...trialsFound.slice(0, take), ...result];
+  if (!notes.length) return sources.slice(0, 5);
+  const slots = Math.max(2, 5 - sources.length);
+  return [
+    ...notes.slice(0, slots),
+    ...trialsFound.slice(0, 2),
+    ...result,
+    ...trialsFound.slice(2),
+  ].slice(0, 5);
 }

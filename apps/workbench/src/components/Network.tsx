@@ -41,11 +41,13 @@ export function Network({
   openSource,
   startTrial,
   openTrial,
+  visits,
 }: {
   initial: string;
   close: () => void;
   openSource: (id: string) => void;
   openTrial: (id: number) => void;
+  visits: (customer: string, create: boolean) => void;
   startTrial: (seed: { dossier: string; customer?: string; name?: string; spec?: string }) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -173,6 +175,26 @@ export function Network({
             <>
               <small>{labels[data.kind]}档案</small>
               <h2>{data.label}</h2>
+              {data.kind === 'customers' && (
+                <>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      if (leave()) visits(data.label, true);
+                    }}
+                  >
+                    登记拜访
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      if (leave()) visits(data.label, false);
+                    }}
+                  >
+                    查工作记录
+                  </button>
+                </>
+              )}
               <button
                 className="btn"
                 disabled={busy || !data.sources.some((s) => s.review !== 'excluded')}

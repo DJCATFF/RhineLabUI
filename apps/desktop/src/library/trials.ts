@@ -17,6 +17,7 @@ const fields = [
   'result',
   'next',
   'dossier',
+  'origin',
 ] as const;
 type Data = Record<(typeof fields)[number], string>;
 export type Trial = Data & { id: number; version: number; updated: string };
@@ -25,7 +26,7 @@ export function initTrials(db: DatabaseSync) {
     'CREATE TABLE IF NOT EXISTS trial_versions(id INTEGER NOT NULL,version INTEGER NOT NULL,updated TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(id,version))',
   );
 }
-function parse(row: Record<string, unknown>): Trial {
+export function parseTrial(row: Record<string, unknown>): Trial {
   const { data, ...meta } = row;
   return { ...JSON.parse(String(data)), ...meta };
 }
@@ -35,7 +36,7 @@ export function currentTrials(db: DatabaseSync) {
       'SELECT t.* FROM trial_versions t JOIN (SELECT id,max(version) AS version FROM trial_versions GROUP BY id) USING(id,version) ORDER BY updated DESC,id DESC',
     )
     .all()
-    .map(parse);
+    .map(parseTrial);
 }
 function date(value: string) {
   const d = new Date(value);
@@ -54,7 +55,7 @@ export function trials(
     return db
       .prepare('SELECT * FROM trial_versions WHERE id=? ORDER BY version DESC')
       .all(p.id)
-      .map(parse);
+      .map(parseTrial);
   if (p.action !== 'save' || !p.data) throw Error('无效操作');
   const data = {} as Data;
   for (const key of fields) {
@@ -76,6 +77,14 @@ export function trials(
   if (data.status === '已完成' && !data.result) throw Error('完成前请填写试验结果');
   if (data.dossier && !db.prepare('SELECT id FROM dossiers WHERE id=?').get(data.dossier))
     throw Error('关联档案不存在');
+  if (data.origin) {
+    const item = db
+      .prepare('SELECT data FROM work_versions WHERE code=? ORDER BY version DESC LIMIT 1')
+      .get(data.origin);
+    if (!item) throw Error('来源记录不存在');
+    const customer = JSON.parse(String(item.data)).customer;
+    if (customer && customer !== data.customer) throw Error('试验客户与来源记录不一致');
+  }
   const id =
     p.id ?? Number(db.prepare('SELECT coalesce(max(id),0)+1 AS n FROM trial_versions').get()!.n);
   if (!Number.isSafeInteger(id) || id < 1) throw Error('编号无效');
@@ -84,6 +93,17 @@ export function trials(
     .get(id);
   if (p.id !== undefined && (!prior || prior.version !== p.version))
     throw Error('记录已变化，请重新打开');
+  if (prior && JSON.parse(String(prior.data)).customer !== data.customer) {
+    const code = 'T-' + String(id).padStart(3, '0');
+    if (
+      db
+        .prepare(
+          "SELECT 1 FROM work_versions w JOIN (SELECT code,max(version) version FROM work_versions GROUP BY code) USING(code,version) WHERE json_extract(data,'$.trial')=? AND json_extract(data,'$.customer') NOT IN ('',?)",
+        )
+        .get(code, data.customer)
+    )
+      throw Error('请先解除与其他客户工作记录的关联');
+  }
   const version = Number(prior?.version ?? 0) + 1;
   const updated = new Date().toISOString();
   const json = JSON.stringify(data);

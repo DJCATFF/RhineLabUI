@@ -9,6 +9,8 @@ import { assistant } from "./assistant";
 import { inbox } from "./library/catalog";
 import { network } from "./library/network";
 import { trials } from "./library/trials";
+import { work, reminder } from "./library/work";
+import { Notification } from "electron";
 import { importFolder } from "./library/importer";
 import { importLegacyExport } from "./library/legacy";
 import { runLibraryRegression } from "./library/regress";
@@ -159,10 +161,21 @@ if (!app.requestSingleInstanceLock()) {
       if(action==="inbox")return enqueue(input.files,input.retry,input.base,input.model);
       if(action==="network")return network(openLibrary(),input);
       if(action==="trials")return trials(openLibrary(),input);
+      if(action==="work")return work(openLibrary(),input);
       if(action==="catalog")throw Error("仅允许收件箱提交");
       return handleAssistant(action, input);
     });
     createWindow();
+    const checkAgenda=()=>{
+      if(!Notification.isSupported())return;
+      const count=reminder(openLibrary());
+      if(!count)return;
+      const notice=new Notification({title:"FAE 工作记录",body:"有 "+count+" 项今日到期或逾期事项，请打开工作记录查看。"});
+      notice.on("click",()=>{win?.show();win?.focus()});
+      notice.show();
+    };
+    checkAgenda();
+    setInterval(checkAgenda,60000).unref();
     void runExtractionQueue();
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
