@@ -1,5 +1,7 @@
 # APEX 桌面工作台 · FAE 助手
 
+开发接手、隔离启动、数据恢复与后续规划见 [APEX 开发交接指南](APEX-DEVELOPER-HANDOFF.md)。
+
 在仓库根目录运行 `npm run desk`。首次检出请先分别运行 `npm --prefix apps/workbench ci` 和 `npm --prefix apps/desktop ci`。首次启动可能需要下载 Electron。桌面资料库直接读写本机 SQLite，无需 Docker 或本地模型。网页三维档案与桌面资料库目前独立。
 
 1. 打开左侧「FAE 助手」→「接口设置」。填入服务商提供的 HTTPS 基础地址（例如 https://服务商域名/v1）、模型 ID 和 API Key。程序追加 /chat/completions。服务必须兼容非流式 Chat Completions。切换地址需重新填密钥。本机兼容接口支持 localhost、127.0.0.1 和 IPv6 回环地址，可留空密钥。
