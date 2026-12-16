@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "./components/Sidebar";
+import { Home } from "./components/Home";
 import { Assistant } from "./components/Assistant";
 import { Mail } from "./components/Mail";
 import { Inbox } from "./components/Inbox";
@@ -44,7 +45,8 @@ export function App() {
   const [trial,setTrial]=useState<TrialStart|null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [mailOpen,setMailOpen]=useState(false);
-  const [context,transfer]=useState<{ids?:string[];text?:string;mail?:boolean}>();
+  const [home,setHome]=useState(!!window.desk?.assistant);
+  const [context,transfer]=useState<{ids?:string[];text?:string;mail?:boolean;question?:string;journal?:string;files?:File[]}>();
   const askAbout=(data:NonNullable<typeof context>)=>{transfer(data);setAssistantOpen(true)};
   const [work,setWork]=useState<Start|null>(null);
   const schedule=useSchedule();
@@ -193,6 +195,7 @@ export function App() {
   }, [queryClient, workspace.selectedId]);
 
   const selectView = useCallback((view: NavView) => {
+    setHome(false);
     setWorkspace((current) => ({ ...current, view }));
   }, []);
 
@@ -497,6 +500,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if(home)return;
       if (document.querySelector("dialog[open]")) return;
       const target = event.target as HTMLElement | null;
       const typing = Boolean(
@@ -538,7 +542,7 @@ export function App() {
 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [batch, checked.size, items, openReader, readerId, workspace.selectedId]);
+  }, [home,batch, checked.size, items, openReader, readerId, workspace.selectedId]);
 
   const importPercent = progress && progress.total > 0 ? Math.round((progress.index / progress.total) * 100) : 0;
   const readerDetail = readerQuery.data ?? null;
@@ -550,12 +554,13 @@ export function App() {
     : null;
   const showJobs = Boolean(jobs && (jobsActive > 0 || jobs.failed > 0));
   const openSource = (id:string) => {
+    setHome(false);
     setNetwork(null);setAssistantOpen(false);setSearchInput("");setSearch("");
     setWorkspace(current=>({...current,view:{kind:"all"},search:"",kinds:[],selectedId:id,detailOpen:true}));
   };
 
   return (
-    <div className={`app${workspace.detailOpen ? " with-detail" : ""}`} onDragOver={e=>e.preventDefault()} onDrop={e=>e.preventDefault()}
+    <div className={`app${home?" is-home":workspace.detailOpen ? " with-detail" : ""}`} onDragOver={e=>e.preventDefault()} onDrop={e=>e.preventDefault()}
       onContextMenu={e=>{
         const region=(e.target as HTMLElement).closest('.reader-main,.detail-scroll');
         const selected=window.getSelection();
@@ -569,6 +574,7 @@ export function App() {
       {trial && <Trials start={trial} close={()=>setTrial(null)} openWork={openWork} linked={schedule.book.data?.items??[]} network={id=>{setTrial(null);setNetwork(id)}}/>}
       {network!==null && <Network initial={network} close={()=>setNetwork(null)} openSource={openSource} startTrial={seed=>{setNetwork(null);setTrial({seed})}} openTrial={id=>{setNetwork(null);setTrial({id})}} visits={(customer,create)=>{setNetwork(null);setWork(create?{kind:'V',seed:{customer}}:{customer})}}/>}
       <Sidebar
+        home={home} onHome={window.desk?.assistant?()=>setHome(true):undefined}
         onMail={window.desk?.assistant ? ()=>setMailOpen(true) : undefined}
         onWork={window.desk?.assistant ? ()=>setWork({}) : undefined}
         dueCount={schedule.count}
@@ -585,7 +591,7 @@ export function App() {
         onRebuildIndex={() => void rebuildIndex()}
       />
 
-      <div className="stage">
+      {home?<Home schedule={schedule} ask={askAbout} inbox={()=>selectView({kind:"inbox"})} go={code=>code.startsWith("T-")?setTrial({id:Number(code.slice(2))}):openWork(code)}/>:<div className="stage">
         <Toolbar
           title={title}
           total={listQuery.data?.total ?? 0}
@@ -633,9 +639,9 @@ export function App() {
           onRetry={() => void listQuery.refetch()}
           onBatch={(action) => void runBatch(action)}
         />
-      </div>
+      </div>}
 
-      {workspace.detailOpen && (
+      {!home&&workspace.detailOpen && (
         <DetailPanel
           onNetwork={setNetwork}
           relatedWork={(schedule.book.data?.items??[]).filter(r=>r.data.document==='D-'+String(detailQuery.data?.archiveNo).padStart(3,'0')).map(r=>({code:r.code,label:r.data.title||r.data.customer,open:()=>openWork(r.code)}))}

@@ -1,0 +1,170 @@
+.app {
+  --accent: #272722;
+  --accent-soft: #e9e8e1;
+}
+.app .sidebar .nav-row.is-active {
+  background: #e8e7e0;
+  color: #242420;
+  border-radius: 2px;
+  box-shadow: inset 3px 0 #de853f;
+}
+.app .sidebar .nav-row.is-active :is(.nav-icon, .nav-count) {
+  color: inherit;
+}
+.app.is-home .nav-group .nav-row.is-active {
+  box-shadow: none;
+  background: none;
+  color: var(--text);
+}
+.apex-home {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 30px 5%;
+  color: #24241f;
+  background: radial-gradient(ellipse at 48% 36%, #fffefa 0%, #f2f1eb 73%, #e7e6df);
+  gap: 32px;
+}
+.apex-home :is(header, footer) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  letter-spacing: 0.12em;
+  font: 12px var(--font-mono);
+  color: #55554f;
+}
+.apex-home header:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #db7835;
+}
+.apex-home header span {
+  margin-right: auto;
+}
+.apex-home footer {
+  border-top: 1px solid #b7b6ad;
+  padding-top: 12px;
+  position: relative;
+}
+.apex-home footer:before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  height: 7px;
+  width: 120px;
+  background: repeating-linear-gradient(90deg, #88877f 0 1px, transparent 1px 8px);
+}
+.apex-center {
+  margin: auto;
+  width: min(100%, 760px);
+}
+.apex-emblem {
+  width: 82px;
+  margin: auto;
+}
+.apex-home h1 {
+  text-align: center;
+  font-weight: 400;
+  font-size: clamp(26px, 3vw, 40px);
+  margin: 22px 0 30px;
+  letter-spacing: 0.06em;
+}
+.apex-compose {
+  background: #ffffffb3;
+  border: 1px solid #bfbeb6;
+  box-shadow: 0 12px 36px #302e2510;
+  padding: 16px;
+  border-radius: 5px;
+}
+.apex-compose:focus-within {
+  border-color: #716e65;
+}
+.apex-compose textarea {
+  background: transparent;
+  resize: vertical;
+  width: 100%;
+  min-height: 76px;
+  font-size: 16px;
+  outline: none;
+  border: none;
+}
+.apex-compose div {
+  display: flex;
+  justify-content: space-between;
+}
+.apex-compose button:last-child {
+  background: #292922;
+  color: white;
+  padding: 10px 18px;
+  border-radius: 3px;
+}
+.apex-brief {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7%;
+  margin: 42px 0 10px;
+}
+.apex-brief section {
+  min-width: 0;
+  border-top: 1px solid #aaa99e;
+}
+.apex-brief h2 {
+  font-weight: 500;
+  font-size: 16px;
+  margin: 14px 0;
+}
+.apex-brief span {
+  font: 12px var(--font-mono);
+  margin-right: 16px;
+  color: #836140;
+}
+.apex-brief p {
+  color: #696861;
+}
+.apex-brief button {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 4px 0;
+}
+.apex-home button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.app .fae {
+  border-radius: 5px;
+}
+.app .fae header {
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.app .fae header button {
+  padding: 5px 9px;
+}
+.app .fae .log-toggle {
+  float: right;
+  font-size: 12px;
+  margin: 0;
+}
+.app .fae .log-receipt button {
+  font-size: 12px;
+  color: #66645e;
+}
+.app .journal article,
+.app .journal details {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.app .journal p {
+  white-space: pre-wrap;
+}
+.app .journal blockquote {
+  margin: 6px;
+  padding: 12px;
+  background: var(--surface-sunken);
+}

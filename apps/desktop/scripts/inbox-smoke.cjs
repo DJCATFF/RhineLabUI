@@ -11,6 +11,18 @@ const server = require('node:http').createServer(async (req, res) => {
   for await (const data of req) body += data;
   calls.push(JSON.parse(body));
   const prompt = JSON.parse(calls.at(-1).messages.at(-1).content).用户请求;
+  if (prompt.startsWith('甲客户')) {
+    const logs = [
+      { topic: '甲客户', kind: '客户反馈', quote: '甲客户反馈温升偏高' },
+      { topic: '漏电流', kind: '经验', quote: '以后对比要测漏电流' },
+    ];
+    res.end(
+      JSON.stringify({
+        choices: [{ message: { content: '收到。\nAPEX_LOG: ' + JSON.stringify(logs) } }],
+      }),
+    );
+    return;
+  }
   if (prompt.startsWith('模拟记录')) {
     const kind = prompt.at(-1);
     const fields =
@@ -76,15 +88,41 @@ const server = require('node:http').createServer(async (req, res) => {
 });
 (async () => {
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 3; i++) {
     const app = await _electron.launch({
       executablePath: process.env.DESK_EXE || require('electron'),
-      args: ['--user-data-dir=' + root, ...(process.env.DESK_EXE ? [] : [resolve(__dirname, '..')])],
+      args: [
+        '--user-data-dir=' + root,
+        ...(process.env.DESK_EXE ? [] : [resolve(__dirname, '..')]),
+      ],
     });
     try {
       const p = await app.firstWindow();
       p.setDefaultTimeout(12000);
       const click = (text) => p.getByText(text, { exact: true }).first().click();
+      await p.locator('.apex-home').waitFor();
+      if (i===2) {
+        const home = p.getByLabel('向主助手提问');
+        await home.fill('甲客户反馈温升偏高。以后对比要测漏电流。');
+        await home.press('Enter');
+        const desk = p.locator('dialog.fae');
+        const box = desk.locator('.compose textarea');
+        await box.waitFor();
+        assert.match(await box.inputValue(), /甲客户/);
+        await box.press('Enter');
+        await desk.getByText(/已整理 2 条记忆/).waitFor();
+        await desk.getByText('撤销', { exact: true }).click();
+        await desk.getByText('恢复', { exact: true }).click();
+        await desk.getByText(/已整理 2 条记忆/).click();
+        await desk.getByText('纳入个人方法论').click();
+        await desk.getByText('个人方法论', { exact: true }).click();
+        await desk.getByText('以后对比要测漏电流', { exact: true }).waitFor();
+        await desk.getByText('对话存档', { exact: true }).click();
+        await desk.locator('input[type=search]').fill('模拟口述开始');
+        await desk.locator('.journal summary').filter({hasText:'模拟口述开始'}).waitFor();
+        await p.keyboard.press('Escape');
+        continue;
+      }
       await click('智能收件箱');
       if (!i) {
         await click('设置接口');

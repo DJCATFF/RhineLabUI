@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { combine, type TrialNote } from './chat-trial';
 import { ChatTrial } from './ChatTrial';
+import { Journal, journal, type Entry } from './Journal';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { memoryIndex } from '../memory-search';
 import { api } from '../api';
 import type { ResourceDetail } from '../types';
@@ -11,6 +13,8 @@ type Memory = { id: string; body: string; updated: string };
 type State = { base: string; model: string; hasKey: boolean; memories: Memory[] };
 type Source = { id: string; code: string; title: string; links: string[]; excerpt: string };
 type Turn = {
+  saved?: { id: number; count: number; undone?: boolean };
+  logError?: boolean;
   role: 'assistant' | 'user';
   content: string;
   suggestions?: string[];
@@ -39,7 +43,14 @@ export function Assistant({
   draftWork,
 }: {
   open: boolean;
-  context?: { ids?: string[]; text?: string; mail?: boolean };
+  context?: {
+    ids?: string[];
+    text?: string;
+    mail?: boolean;
+    question?: string;
+    journal?: string;
+    files?: File[];
+  };
   close: () => void;
   resource?: ResourceDetail | null;
   openSource: (id: string) => void;
@@ -48,6 +59,18 @@ export function Assistant({
   draftWork: (kind: 'B' | 'V' | 'F', body: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const client = useQueryClient();
+  const [record, recording] = useState(localStorage.getItem('apex-log') !== 'off');
+  const [topic, setTopic] = useState('');
+  function mark(id: number, removed = false, undone = false) {
+    const update = (list: Turn[]) =>
+      list.map((t) =>
+        t.saved?.id === id ? { ...t, saved: removed ? undefined : { ...t.saved, undone } } : t,
+      );
+    chat(update);
+    store((old) => old.map(update));
+    void client.invalidateQueries({ queryKey: ['journal'] });
+  }
   const [state, set] = useState<State>({ base: '', model: '', hasKey: false, memories: [] });
   const [tab, show] = useState('对话'),
     [error, fail] = useState(''),
@@ -101,6 +124,15 @@ export function Assistant({
   const [found, setFound] = useState<{ query: string; rows: Source[]; failed?: boolean }>();
   const [excluded, exclude] = useState<string[]>([]);
   const query = open && tab === '对话' && !manual.length ? prompt.trim() : '';
+  const recent = useQuery({
+    queryKey: ['journal', 'list', ''],
+    queryFn: () => journal<Entry[]>('list'),
+    enabled: !!query,
+  });
+  const recall = useMemo(
+    () => memoryIndex((recent.data ?? []).map((e) => ({ body: e.topic + ' · ' + e.quote, e }))),
+    [recent.data],
+  );
   useEffect(() => {
     setFound(undefined);
     if (!query) return;
@@ -139,6 +171,7 @@ export function Assistant({
     [base, host] = useState(''),
     [model, name] = useState(''),
     [key, token] = useState('');
+  const related = query && !excerpt ? recall(query).filter(({ e }) => e.quote !== query) : [];
   const reset = () => {
     pin([]);
     drop([]);
@@ -165,6 +198,8 @@ export function Assistant({
             : (result as {
                 answer: string;
                 suggestions: string[];
+                saved?: Turn['saved'];
+                logError?: boolean;
                 trial?: {
                   fields: Record<string, string>;
                   continuation: boolean;
@@ -172,6 +207,8 @@ export function Assistant({
                   replace?: boolean;
                 };
               });
+        if ('saved' in reply && reply.saved)
+          void client.invalidateQueries({ queryKey: ['journal'] });
         chat((prev) => {
           const last = prev[prev.length - 1]?.trial;
           const trial = reply.trial ? combine(last, reply.trial) : undefined;
@@ -184,6 +221,8 @@ export function Assistant({
             {
               role: 'assistant',
               content: reply.answer,
+              saved: 'saved' in reply ? reply.saved : undefined,
+              logError: 'logError' in reply ? reply.logError : false,
               trial,
               sources,
               suggestions: reply.suggestions.filter(
@@ -209,7 +248,13 @@ export function Assistant({
             reset();
             store([]);
           }
-          show(next.base ? '对话' : '接口设置');
+          show(
+            action === 'state' && context?.journal !== undefined
+              ? '整理'
+              : next.base
+                ? '对话'
+                : '接口设置',
+          );
         } else {
           if (action === 'remember' && candidate) {
             dismiss(candidate);
@@ -242,7 +287,18 @@ export function Assistant({
       fail('上一项操作尚未完成，请稍后重新添加');
       return;
     }
+    if (context.journal !== undefined) {
+      setTopic(context.journal);
+      show('整理');
+      return;
+    }
     if (state.base) show('对话');
+    if (context.question || context.files) {
+      if (context.question)
+        ask((value) => [value, context.question].filter(Boolean).join('\n').slice(0, 6000));
+      if (context.files) drop((old) => [...old, ...context.files!]);
+      return;
+    }
     fail('');
     if (context.mail && context.text) {
       if (
@@ -316,6 +372,7 @@ export function Assistant({
         excerpt,
         sources,
         chat: true,
+        record,
         manual: manual.length > 0,
       },
       sources,
@@ -350,7 +407,7 @@ export function Assistant({
         <button disabled={busy || incoming} onClick={() => switchSession()}>
           新对话
         </button>
-        {['对话', '历史', '长期记忆', '接口设置'].map((t) => (
+        {['对话', '整理', '历史', '长期记忆', '接口设置'].map((t) => (
           <button
             key={t}
             disabled={busy}
@@ -368,9 +425,28 @@ export function Assistant({
         </button>
       </header>
       {error && <p role="alert">{error}</p>}
-      {tab === '历史' ? (
+      {tab === '整理' ? (
+        <Journal
+          start={topic}
+          removed={(id) => mark(id, true)}
+          attach={(s) => {
+            if (excerpt && !confirm('替换当前摘录？')) return;
+            attach(s.slice(0, 12000));
+            if (!prompt) ask('请结合这些记录分析，区分事实与假设。');
+            show(state.base ? '对话' : '接口设置');
+          }}
+        />
+      ) : tab === '历史' ? (
         <section>
           <h2>本次运行的对话</h2>
+          <button
+            onClick={() => {
+              setTopic('');
+              show('整理');
+            }}
+          >
+            查看本地长期存档 ↗
+          </button>
           <p>切换对话保留已发送的消息和试验草稿，退出应用或更换接口时清空。</p>
           {turns.length > 0 && (
             <button onClick={() => show('对话')}>当前 · {turns[0].content.slice(0, 42)}</button>
@@ -515,6 +591,33 @@ export function Assistant({
                     />
                   </Suspense>
                 )}
+                {t.logError && <small>本轮本地存档失败</small>}
+                {!!t.saved?.count && (
+                  <div className="log-receipt">
+                    <button
+                      onClick={() => {
+                        setTopic('');
+                        show('整理');
+                      }}
+                    >
+                      {t.saved.undone ? '已撤销整理' : '已整理 ' + t.saved.count + ' 条记忆'} ↗
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={async () => {
+                        const s = t.saved!;
+                        try {
+                          await journal('undo', { id: s.id, restore: s.undone });
+                          mark(s.id, false, !s.undone);
+                        } catch {
+                          fail('更新失败');
+                        }
+                      }}
+                    >
+                      {t.saved.undone ? '恢复' : '撤销'}
+                    </button>
+                  </div>
+                )}
                 {t.trial && (
                   <ChatTrial
                     note={t.trial}
@@ -604,12 +707,52 @@ export function Assistant({
             {busy && <p>处理中…</p>}
           </section>
           <footer>
+            <label
+              className="log-toggle"
+              title="保存本轮提问和回复，自动整理多条记忆。关闭后不再存档，当前对话仍有上下文。"
+            >
+              <input
+                type="checkbox"
+                checked={record}
+                disabled={busy}
+                onChange={(e) => {
+                  recording(e.target.checked);
+                  localStorage.setItem('apex-log', e.target.checked ? 'on' : 'off');
+                }}
+              />{' '}
+              本地存档与整理
+            </label>
             <details ref={tools} className="chat-tools">
               <summary>
                 ＋ 工具与上下文{notes.length ? ' · 记忆 ' + notes.length : ''}
                 {excerpt ? ' · 摘录 ' + excerpt.length + ' 字' : ''}
-                {matches.length ? ' · 相关记忆 ' + matches.length : ''}
+                {matches.length + related.length
+                  ? ' · 相关记忆 ' + (matches.length + related.length)
+                  : ''}
               </summary>
+              {related.length > 0 && (
+                <div className="matches">
+                  <small>最近工作记忆 · 点击作为摘录附带</small>
+                  {related.map(({ e, body }) => (
+                    <button
+                      key={e.id}
+                      title={body}
+                      disabled={busy}
+                      onClick={() =>
+                        attach(
+                          new Date(e.created).toLocaleDateString() +
+                            ' · ' +
+                            e.kind +
+                            ' · 用户原话 · ' +
+                            body,
+                        )
+                      }
+                    >
+                      {e.kind}　{body}
+                    </button>
+                  ))}
+                </div>
+              )}
               <small>
                 发送至 {state.base} · 默认附最近 {history.length / 2} 轮对话
               </small>

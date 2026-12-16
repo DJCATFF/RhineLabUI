@@ -1,4 +1,5 @@
 import { useState } from "react";
+import {labelMarkSvg} from "../../../../src/brand";
 import type { Facets, IndexStatus, NavView } from "../types";
 import {
   IconClock,
@@ -12,6 +13,8 @@ import {
 } from "./Icons";
 
 interface SidebarProps {
+  home?:boolean;
+  onHome?:()=>void;
   onMail?:()=>void;
   onWork?:()=>void;
   dueCount:number;
@@ -53,6 +56,7 @@ function NavRow({
 }
 
 export function Sidebar({
+  home,onHome,
   onMail,
   onWork,dueCount,
   onTrials,
@@ -80,14 +84,15 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="brand">
-        <div className="brand-mark" aria-hidden />
+        <div style={{width:48}} aria-hidden dangerouslySetInnerHTML={{__html:labelMarkSvg}}/>
         <div>
           <p className="brand-name">RHINE LAB</p>
-          <p className="brand-sub">资料工作台</p>
+          <p className="brand-sub">APEX　/　工程工作台</p>
         </div>
       </div>
 
       <nav className="nav-scroll">
+        {onHome&&<NavRow active={!!home} icon={<span>◈</span>} label="工作台" onClick={onHome}/>}
         {onMail&&<NavRow active={false} icon={<IconInbox />} label="工作邮箱" onClick={onMail}/>}
         {onWork && <NavRow active={false} icon={<IconClock />} label="FAE 工作记录" count={dueCount} onClick={onWork}/>}
         {onTrials && <NavRow active={false} icon={<IconClock />} label="工程项目与试验" onClick={onTrials} />}
